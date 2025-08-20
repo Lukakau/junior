@@ -7,14 +7,7 @@ import ForbiddenPage from "@/layout/ForbiddenPage";
 
 // Home
 const HomePage = lazy(() => (import("@/modules/home/HomePage")));
-
-// Ambulatório
-const CadastroAtestadosPage = lazy(() =>
-  import("@/modules/ambulatorio/CadastroAtestadosPage")
-);
-const GestaoAtestadosPage = lazy(() =>
-  import("@/modules/ambulatorio/GestaoAtestadosPage")
-);
+const Candidatos = lazy(() => import("@/modules/home/Candidatos"));
 
 // Admin
 const GestaoAcessosPage = lazy(() =>
@@ -71,19 +64,9 @@ const ROUTE_CONFIG = {
       path: "/",
       element: <HomePage />,
     },
-  ],
-
-  // Rotas protegidas (requerem permissão específica)
-  AMBULATORIO_ROUTES: [
     {
-      path: "/ambulatorio/cadastro-atestados",
-      element: <CadastroAtestadosPage />,
-      permission: "DEV_Teste_User",
-    },
-    {
-      path: "/ambulatorio/gestao-atestados",
-      element: <GestaoAtestadosPage />,
-      permission: "DEV_Teste_User",
+      path: "/candidatos",
+      element: <Candidatos />,
     },
   ],
 

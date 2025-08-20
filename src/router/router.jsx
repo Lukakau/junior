@@ -22,12 +22,8 @@ const LazyWrapper = (Component) => (
 
 // 🧱 Páginas lazy carregadas dinamicamente
 const HomePage = lazy(() => import("@/modules/home/HomePage"));
-const CadastroAtestadosPage = lazy(() =>
-  import("@/modules/ambulatorio/CadastroAtestadosPage")
-);
-const GestaoAtestadosPage = lazy(() =>
-  import("@/modules/ambulatorio/GestaoAtestadosPage")
-);
+const Candidatos = lazy(() => import("@/modules/home/Candidatos"));
+
 const gestaoAtestadosLoader = async () => {
   // Simulando delay de API
   return new Promise((resolve) => {
@@ -109,20 +105,14 @@ export const router = createBrowserRouter([
     ),
     children: [
       // Rotas abertas (usuário logado)
-      createRoute({ path: "", element: HomePage }),
-
-      // Ambulatorio
-      createRoute({
-        path: "ambulatorio/cadastro-atestados",
-        element: CadastroAtestadosPage,
-        permission: "DEV_Teste_User",
-      }),
-      {
-        path: "ambulatorio/gestao-atestados",
-        loader: gestaoAtestadosLoader,
-        hydrateFallbackElement: <LoadingPage />,
-        element: withPermission(LazyWrapper(GestaoAtestadosPage), "DEV_Teste_User"),
-      },
+      createRoute({ 
+        path: "", 
+        element: 
+        HomePage }),
+      // Rota para Candidatos
+      createRoute({ 
+        path: "candidatos", 
+        element: Candidatos }),
 
       // Admin
       createRoute({

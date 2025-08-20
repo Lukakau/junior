@@ -38,6 +38,11 @@ export const menuConfig = {
         to: "/",
         icon: <RiComputerLine />
       },
+      {
+        label: "Cadastro de Candidatos",
+        to: "/candidatos",
+        icon: <FaUserTag />
+      },
     ]
   },
   adminSection: {
