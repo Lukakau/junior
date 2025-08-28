@@ -7,8 +7,6 @@ Este projeto é uma aplicação voltada para atender as demandas internas da emp
 ## 🚀 Tecnologias Utilizadas
 
 - [React](https://reactjs.org/) — interface direta do usuário
-- [NodeJS](https://daisyui.com/) — backend
-- [PostgreSQL](https://www.postgresql.org/) — banco de dados
 - [Vite](https://vitejs.dev/) — build tool leve e rápido
 - [Tailwind CSS](https://tailwindcss.com/)
 - [DaisyUI](https://daisyui.com/) — componentes prontos e responsivos
@@ -38,9 +36,10 @@ src/
 
 ├── modules/                      # Módulos funcionais (cada pasta representa uma área do sistema)
 │   ├── home/
-│   │   ├── HomePage.jsx
-│   │   └── components/
+│   │   ├── components/
 │   │       └── HomeCard.jsx
+│   │   ├── HomePage.jsx
+│   │   ├── Candidatos.jsx
 │   ├── users/
 │   │   ├── UsersPage.jsx
 │   │   └── components/
@@ -56,10 +55,8 @@ src/
 │   ├── AppRoutes.jsx
 │   └── _info.md
 
-├── services/                     # Comunicação com APIs
-│   ├── api.js
-│   ├── usersService.js
-│   ├── reportsService.js
+├── services/                     # Comunicação com API de Autenticação
+│   ├── authService.js
 │   └── _info.md
 
 ├── constants/                    # Constantes globais (rotas, enums, status, etc)

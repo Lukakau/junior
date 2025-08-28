@@ -5,49 +5,47 @@ import {
   FiEdit,
   FiEye,
   FiTrash2,
-  FiCopy, // Adicione FiCopy
+  FiCopy,
+  FiAlertCircle,
 } from "react-icons/fi";
 import Select from "@/components/Select";
 import Input from "@/components/Input";
 
-const STORAGE_KEY = "funcionarios_candidatos";
+const API_BASE_URL = "http://172.32.1.74:3000";
 
+// Opções atualizadas para corresponder aos enums da API
 const statusOptions = [
-  { value: "novo", label: "Novo", color: "primary" },
-  { value: "em_contato", label: "Em Contato", color: "info" },
-  { value: "sem_interesse", label: "Sem Interesse", color: "warning" },
-  { value: "desclassificado", label: "Desclassificado", color: "error" },
-  { value: "indisponivel", label: "Indisponível", color: "neutral" },
-  { value: "em_entrevista", label: "Em Entrevista", color: "success" },
+  { value: "NEW", label: "Novo Candidato", color: "primary" },
+  { value: "CONTACTED", label: "Contato Inicial", color: "info" },
+  { value: "DECLINED", label: "Vaga Rejeitada", color: "warning" },
+  { value: "DECLASSIFIED_FOREVER", label: "Desclassificado Permanentemente", color: "error" },
+  { value: "NO_PHONE", label: "Sem Contato", color: "neutral" },
+  { value: "INTERVIEW_SCHEDULED", label: "Entrevista Agendada", color: "success" },
+  { value: "DOCUMENTATION", label: "Documentação", color: "success" },
+  { value: "HIRED", label: "Contratado", color: "success" },
+  { value: "DECLASSIFIED_TEMP", label: "Desclassificado Temporariamente", color: "warning" },
+  { value: "DATABASE", label: "Banco de Talentos", color: "info" },
 ];
 
 const sexoOptions = [
-  { value: "masculino", label: "Masculino" },
-  { value: "feminino", label: "Feminino" },
-  { value: "outro", label: "Outro" },
+  { value: "MASCULINO", label: "Masculino" },
+  { value: "FEMININO", label: "Feminino" },
+  { value: "OUTRO", label: "Outro" },
 ];
 
 const escolaridadeOptions = [
-  { value: "medio_completo", label: "Ensino Médio Completo" },
-  { value: "superior_completo", label: "Ensino Superior Completo" },
-  { value: "medio_incompleto", label: "Ensino Médio Incompleto" },
-  { value: "superior_incompleto", label: "Ensino Superior Incompleto" },
-  { value: "fundamental_completo", label: "Ensino Fundamental Completo" },
-  { value: "fundamental_incompleto", label: "Ensino Fundamental Incompleto" },
+  { value: "FUNDAMENTAL_INCOMPLETO", label: "Fundamental Incompleto" },
+  { value: "FUNDAMENTAL_COMPLETO", label: "Fundamental Completo" },
+  { value: "MEDIO_INCOMPLETO", label: "Médio Incompleto" },
+  { value: "MEDIO_COMPLETO", label: "Médio Completo" },
+  { value: "SUPERIOR_INCOMPLETO", label: "Superior Incompleto" },
+  { value: "SUPERIOR_COMPLETO", label: "Superior Completo" },
+  { value: "POS_GRADUACAO", label: "Pós-graduação" },
+  { value: "MESTRADO", label: "Mestrado" },
+  { value: "DOUTORADO", label: "Doutorado" },
 ];
 
-function useLocalStorage(key, initialValue) {
-  const [value, setValue] = useState(() => {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : initialValue;
-  });
-  useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(value));
-  }, [key, value]);
-  return [value, setValue];
-}
-
-// Função para permitir apenas números no input desejado
+// Função para permitir apenas números
 function onlyNumbers(str) {
   return str.replace(/\D/g, "");
 }
@@ -71,12 +69,81 @@ function formatCPF(str) {
   return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
 }
 
+// Função para fazer chamadas à API
+async function apiRequest(endpoint, options = {}) {
+  const url = `${API_BASE_URL}${endpoint}`;
+  const defaultOptions = {
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  };
+
+  try {
+    const response = await fetch(url, { ...defaultOptions, ...options });
+    
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `Erro na API: ${response.status}`);
+    }
+    
+    return response.json();
+  } catch (error) {
+    console.error('Erro na requisição:', error);
+    throw error;
+  }
+}
+
+// Função para converter dados do formulário para o formato da API
+const convertToApiFormat = (formData) => {
+  // Converter data do formato DD/MM/AAAA para AAAA-MM-DD
+  const [day, month, year] = formData.dtNascimento.split('/');
+  const dataNascimento = `${year}-${month}-${day}`;
+
+  return {
+    nome: formData.nome,
+    telefone1: onlyNumbers(formData.telefone1),
+    telefone2: onlyNumbers(formData.telefone2 || ""),
+    dataNascimento,
+    genero: formData.sexo,
+    reservista: formData.reservista || false,
+    escolaridade: escolaridadeOptions.find(opt => opt.value === formData.escolaridade)?.label || "",
+    cpf: onlyNumbers(formData.cpf),
+    status: formData.status
+  };
+};
+
+// Função para converter dados da API para o formato do formulário
+const convertFromApiFormat = (apiData) => {
+  // Converter data do formato AAAA-MM-DD para DD/MM/AAAA
+  const [year, month, day] = apiData.dataNascimento.split('-');
+  const dtNascimento = `${day}/${month}/${year}`;
+
+  // Encontrar o valor correspondente na escolaridadeOptions
+  const escolaridadeValue = escolaridadeOptions.find(
+    opt => opt.label === apiData.escolaridade
+  )?.value || "";
+
+  return {
+    id: apiData.id,
+    nome: apiData.nome,
+    dtNascimento,
+    cpf: apiData.cpf,
+    telefone1: formatPhone(apiData.telefone1),
+    telefone2: formatPhone(apiData.telefone2 || ""),
+    sexo: apiData.genero,
+    escolaridade: escolaridadeValue,
+    status: apiData.status,
+    reservista: apiData.reservista || false,
+  };
+};
+
 export default function Candidatos() {
-  const [funcionarios, setFuncionarios] = useLocalStorage(STORAGE_KEY, []);
+  const [funcionarios, setFuncionarios] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editId, setEditId] = useState(null);
   const [viewId, setViewId] = useState(null);
-  const [showMotivo, setShowMotivo] = useState(false);
   const [form, setForm] = useState({
     nome: "",
     dtNascimento: "",
@@ -86,24 +153,75 @@ export default function Candidatos() {
     sexo: "",
     escolaridade: "",
     status: statusOptions[0].value,
-    motivoStatus: "", // <-- novo campo
+    reservista: false,
   });
+  const [validationErrors, setValidationErrors] = useState({});
+
+  // Carregar candidatos da API
+  useEffect(() => {
+    fetchCandidatos();
+  }, []);
+
+  // Efeito para resetar reservista quando o sexo não for masculino
+  useEffect(() => {
+    if (form.sexo !== "MASCULINO") {
+      setForm(prev => ({ ...prev, reservista: false }));
+    }
+  }, [form.sexo]);
+
+  // Limpar erros de validação quando o modal é fechado ou aberto
+  useEffect(() => {
+    if (!modalOpen) {
+      setValidationErrors({});
+    }
+  }, [modalOpen]);
+
+  const fetchCandidatos = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await apiRequest('/candidates/');
+      
+      // Verificar se a resposta é um array
+      if (Array.isArray(data)) {
+        setFuncionarios(data);
+      } else if (data.data && Array.isArray(data.data)) {
+        // Se a API retornar um objeto com propriedade data (para paginação)
+        setFuncionarios(data.data);
+      } else {
+        console.error('Resposta da API não é um array:', data);
+        setError('Formato de dados inválido recebido da API');
+        setFuncionarios([]);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar candidatos:', error);
+      setError('Erro ao carregar candidatos. Verifique a conexão com a API.');
+      setFuncionarios([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Função para verificar se já existe um CPF cadastrado
+  const isCpfDuplicate = (cpf, currentId = null) => {
+    const cleanCpf = onlyNumbers(cpf);
+    return funcionarios.some(
+      f => onlyNumbers(f.cpf) === cleanCpf && f.id !== currentId
+    );
+  };
+
+  // Função para verificar se já existe um telefone cadastrado
+  const isPhoneDuplicate = (phone, currentId = null) => {
+    const cleanPhone = onlyNumbers(phone);
+    return funcionarios.some(
+      f => onlyNumbers(f.telefone1) === cleanPhone && f.id !== currentId
+    );
+  };
 
   // Limpa o form ao abrir a modal
   const openModal = (func = null) => {
     if (func) {
-      setForm({
-        id: func.id,
-        nome: func.nome,
-        dtNascimento: func.dtNascimento,
-        cpf: func.cpf,
-        telefone1: func.telefone1,
-        telefone2: func.telefone2,
-        sexo: func.sexo,
-        escolaridade: func.escolaridade,
-        status: func.status,
-        motivoStatus: func.motivoStatus || "",
-      });
+      setForm(convertFromApiFormat(func));
       setEditId(func.id);
       setViewId(null);
     } else {
@@ -116,7 +234,7 @@ export default function Candidatos() {
         sexo: "",
         escolaridade: "",
         status: statusOptions[0].value,
-        motivoStatus: "",
+        reservista: false,
       });
       setEditId(null);
       setViewId(null);
@@ -130,18 +248,7 @@ export default function Candidatos() {
 
   // Abre modal somente visualização
   const openViewModal = (func) => {
-    setForm({
-      id: func.id,
-      nome: func.nome,
-      dtNascimento: func.dtNascimento,
-      cpf: func.cpf,
-      telefone1: func.telefone1,
-      telefone2: func.telefone2,
-      sexo: func.sexo,
-      escolaridade: func.escolaridade,
-      status: func.status,
-      motivoStatus: func.motivoStatus || "",
-    });
+    setForm(convertFromApiFormat(func));
     setEditId(null);
     setViewId(func.id);
     setModalOpen(true);
@@ -152,6 +259,7 @@ export default function Candidatos() {
     setModalOpen(false);
     setEditId(null);
     setViewId(null);
+    setValidationErrors({});
     document.getElementById("modal_funcionario").close();
   };
 
@@ -160,13 +268,25 @@ export default function Candidatos() {
     if (field === "nome" && value.length > 60) return;
     if (field === "cpf") value = onlyNumbers(value).slice(0, 11);
     if (field === "telefone1") value = formatPhone(value);
+    if (field === "telefone2") value = formatPhone(value);
+    
+    // Limpar erro de validação do campo quando o usuário começar a editar
+    if (validationErrors[field]) {
+      setValidationErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[field];
+        return newErrors;
+      });
+    }
+    
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    
     // Validação simples de telefone e CPF
-    if (form.cpf.length !== 11) {
+    if (onlyNumbers(form.cpf).length !== 11) {
       alert("CPF inválido. Deve conter 11 números.");
       return;
     }
@@ -178,29 +298,85 @@ export default function Candidatos() {
       alert("Data de nascimento deve estar no formato DD/MM/AAAA.");
       return;
     }
-    if (editId) {
-      setFuncionarios((prev) =>
-        prev.map((f) =>
-          f.id === editId ? { ...f, ...form, id: editId } : f
-        )
-      );
-    } else {
-      setFuncionarios((prev) => [
-        {
-          id: Date.now(),
-          ...form,
-        },
-        ...prev,
-      ]);
+    
+    // Verificar duplicatas antes de enviar
+    const errors = {};
+    const cleanCpf = onlyNumbers(form.cpf);
+    const cleanPhone = onlyNumbers(form.telefone1);
+    
+    if (isCpfDuplicate(cleanCpf, editId)) {
+      errors.cpf = "Já existe um candidato cadastrado com este CPF.";
     }
-    closeModal();
+    
+    if (isPhoneDuplicate(cleanPhone, editId)) {
+      errors.telefone1 = "Já existe um candidato cadastrado com este telefone principal.";
+    }
+    
+    if (Object.keys(errors).length > 0) {
+      setValidationErrors(errors);
+      
+      // Rolar para o primeiro campo avecado
+      const firstErrorField = Object.keys(errors)[0];
+      setTimeout(() => {
+        document.getElementById(firstErrorField)?.focus();
+      }, 100);
+      
+      return;
+    }
+    
+    try {
+      const apiData = convertToApiFormat(form);
+      
+      if (editId) {
+        // Atualizar candidato existente
+        await apiRequest(`/candidates/${editId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(apiData),
+        });
+      } else {
+        // Criar novo candidato
+        await apiRequest('/candidates/', {
+          method: 'POST',
+          body: JSON.stringify(apiData),
+        });
+      }
+      
+      // Recarregar a lista de candidatos
+      await fetchCandidatos();
+      closeModal();
+    } catch (error) {
+      console.error('Erro ao salvar candidato:', error);
+      
+      // Verificar se o erro é de duplicata (mesmo após a validação frontend)
+      if (error.message.includes("CPF") || error.message.includes("cpf")) {
+        setValidationErrors({ cpf: "CPF já cadastrado no sistema." });
+        setTimeout(() => {
+          document.getElementById("cpf")?.focus();
+        }, 100);
+      } else if (error.message.includes("telefone") || error.message.includes("phone")) {
+        setValidationErrors({ telefone1: "Telefone principal já cadastrado no sistema." });
+        setTimeout(() => {
+          document.getElementById("telefone1")?.focus();
+        }, 100);
+      } else {
+        alert('Erro ao salvar candidato: ' + error.message);
+      }
+    }
   };
 
   // Excluir funcionário
-  const handleDelete = (id) => {
-    if (window.confirm("Tem certeza que deseja excluir este funcionário?")) {
-      setFuncionarios((prev) => prev.filter((f) => f.id !== id));
-      closeModal();
+  const handleDelete = async (id) => {
+    if (window.confirm("Tem certeza que deseja excluir este candidato?")) {
+      try {
+        await apiRequest(`/candidates/${id}`, {
+          method: 'DELETE',
+        });
+        setFuncionarios((prev) => prev.filter((f) => f.id !== id));
+        closeModal();
+      } catch (error) {
+        console.error('Erro ao excluir candidato:', error);
+        alert('Erro ao excluir candidato');
+      }
     }
   };
 
@@ -298,36 +474,6 @@ export default function Candidatos() {
     </div>
   );
 
-  // Helper para textarea com copiar
-  const renderCopyableTextarea = ({ label, value }) => (
-    <div className="w-full flex items-start gap-2">
-      <div className="flex-1">
-        <label className="block text-xs text-base-content/70 font-semibold mb-1">{label}</label>
-        <textarea
-          className="textarea textarea-bordered w-full"
-          value={value}
-          readOnly
-          rows={3}
-          placeholder="Descreva o motivo do status..."
-          style={{ resize: "none" }}
-        />
-      </div>
-      <button
-        type="button"
-        className="text-base-content/70 hover:text-primary mt-8"
-        title={`Copiar ${label}`}
-        onClick={() => navigator.clipboard.writeText(value || "")}
-        tabIndex={-1}
-      >
-        <FiCopy size={18} />
-      </button>
-    </div>
-  );
-
-  useEffect(() => {
-    if (!editId) setShowMotivo(false);
-  }, [viewId, editId, modalOpen]);
-
   return (
     <div className="bg-base-100 space-y-6">
       <div className="flex justify-between items-center">
@@ -338,7 +484,7 @@ export default function Candidatos() {
           className="btn btn-primary"
           onClick={() => openModal()}
         >
-          <FiPlus /> Novo Funcionário
+          <FiPlus /> Novo Candidato
         </button>
       </div>
 
@@ -355,10 +501,10 @@ export default function Candidatos() {
         >
           <h3 className="font-bold text-lg mb-4 text-center">
             {viewId
-              ? "Visualizar Funcionário"
+              ? "Visualizar Candidato"
               : editId
-              ? "Editar Funcionário"
-              : "Novo Funcionário"}
+              ? "Editar Candidato"
+              : "Novo Candidato"}
           </h3>
           <div className="flex flex-col gap-4 items-center p-5 overflow-y-auto max-h-[70vh]">
             {viewId ? (
@@ -404,9 +550,17 @@ export default function Candidatos() {
                     {getStatusBadge(form.status)}
                   </div>
                 </div>
-                {/* Motivo só aparece se status !== "novo" */}
-                {form.status !== "novo" &&
-                  renderCopyableTextarea({ label: "Motivo do Status", value: form.motivoStatus })}
+                {/* Reservista - só aparece se for masculino */}
+                {form.sexo === "MASCULINO" && (
+                  <div className="w-full">
+                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
+                      Reservista
+                    </label>
+                    <div className="min-h-[2.5rem] flex items-center">
+                      {form.reservista ? "Sim" : "Não"}
+                    </div>
+                  </div>
+                )}
                 {/* Telefone 2 com copiar, se existir */}
                 {form.telefone2 &&
                   renderCopyableField({ label: "Telefone 2", value: form.telefone2 })}
@@ -423,7 +577,7 @@ export default function Candidatos() {
                     onChange: (e) => handleChange("nome", e.target.value),
                     required: true,
                     maxLength: 60,
-                    autoComplete: "nope" // ou "nope"
+                    autoComplete: "nope"
                   })}
                 </div>
                 <div>
@@ -449,19 +603,28 @@ export default function Candidatos() {
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">CPF</label>
                   {renderInput({
+                    id: "cpf",
                     label: undefined,
                     placeholder: "Digite o CPF (somente números)...",
                     value: formatCPF(form.cpf),
                     onChange: (e) => handleChange("cpf", e.target.value),
                     required: true,
-                    maxLength: 14, // 000.000.000-00
+                    maxLength: 14,
                     inputMode: "numeric",
-                    autoComplete: "new-password"
+                    autoComplete: "new-password",
+                    className: validationErrors.cpf ? "input-error" : ""
                   })}
+                  {validationErrors.cpf && (
+                    <div className="text-error text-xs mt-1 flex items-center gap-1">
+                      <FiAlertCircle size={14} />
+                      {validationErrors.cpf}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone</label>
                   {renderInput({
+                    id: "telefone1",
                     label: undefined,
                     placeholder: "Digite o telefone com DDD...",
                     value: form.telefone1,
@@ -469,8 +632,15 @@ export default function Candidatos() {
                     required: true,
                     maxLength: 15,
                     inputMode: "tel",
-                    autoComplete: "nope"
+                    autoComplete: "nope",
+                    className: validationErrors.telefone1 ? "input-error" : ""
                   })}
+                  {validationErrors.telefone1 && (
+                    <div className="text-error text-xs mt-1 flex items-center gap-1">
+                      <FiAlertCircle size={14} />
+                      {validationErrors.telefone1}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Sexo</label>
@@ -505,51 +675,42 @@ export default function Candidatos() {
                       className: `badge badge-${opt.color}`,
                     })),
                     value: statusOptions.find((opt) => opt.value === form.status),
-                    onChange: (opt) => {
-                      handleChange("status", opt?.value || "");
-                      if (editId || !viewId) setShowMotivo(true); // Mostra motivo ao editar status
-                    },
+                    onChange: (opt) => handleChange("status", opt?.value || ""),
                     required: true,
                     getOptionLabel: (opt) => (
                       <span className={`badge badge-${opt.color}`}>{opt.label}</span>
                     ),
-                    onFocus: undefined,
-                    onClick: viewId
-                      ? () => setShowMotivo((v) => !v) // Toggle motivo ao clicar no status em visualização
-                      : undefined,
                   })}
                 </div>
-                {/* Motivo do Status só aparece se status for diferente de "novo" */}
-                {form.status !== "novo" && (editId || viewId) && (
-                  <div className="w-full">
-                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                      Motivo do Status
+                {/* Reservista - só aparece se for masculino */}
+                {form.sexo === "MASCULINO" && (
+                  <div className="form-control w-full">
+                    <label className="label cursor-pointer">
+                      <span className="label-text">Reservista</span>
+                      <input
+                        type="checkbox"
+                        checked={form.reservista}
+                        onChange={(e) => handleChange("reservista", e.target.checked)}
+                        className="checkbox"
+                        disabled={!!viewId}
+                      />
                     </label>
-                    <textarea
-                      className="textarea textarea-bordered w-full"
-                      value={form.motivoStatus}
-                      onChange={e => handleChange("motivoStatus", e.target.value)}
-                      readOnly={!!viewId}
-                      rows={3}
-                      placeholder="Descreva o motivo do status..."
-                      autoFocus={false}
-                    />
                   </div>
                 )}
-                {/* Telefone 2 só aparece na visualização */}
-                {viewId && form.telefone2 && (
-                  <div>
-                    <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone 2</label>
-                    <Input
-                      label={undefined}
-                      value={form.telefone2}
-                      readOnly
-                      tabIndex={-1}
-                      autoFocus={false}
-                      onFocus={e => e.target.blur()}
-                    />
-                  </div>
-                )}
+                {/* Telefone 2 */}
+                <div>
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone 2 (Opcional)</label>
+                  {renderInput({
+                    label: undefined,
+                    placeholder: "Digite outro telefone (opcional)...",
+                    value: form.telefone2,
+                    onChange: (e) => handleChange("telefone2", e.target.value),
+                    required: false,
+                    maxLength: 15,
+                    inputMode: "tel",
+                    autoComplete: "nope"
+                  })}
+                </div>
               </>
             )}
           </div>
@@ -577,11 +738,23 @@ export default function Candidatos() {
         </form>
       </dialog>
 
-      {/* Lista de funcionários cadastrados */}
+      {/* Lista de candidatos cadastrados */}
       <div className="mt-8">
-        <h2 className="text-xl font-semibold mb-2">Funcionários cadastrados</h2>
-        {funcionarios.length === 0 ? (
-          <div className="text-base-content/60">Nenhum funcionário cadastrado.</div>
+        <h2 className="text-xl font-semibold mb-2">Candidatos cadastrados</h2>
+        
+        {error && (
+          <div className="alert alert-error mb-4">
+            <span>{error}</span>
+            <button className="btn btn-sm" onClick={fetchCandidatos}>Tentar Novamente</button>
+          </div>
+        )}
+        
+        {loading ? (
+          <div className="text-base-content/60">Carregando...</div>
+        ) : !Array.isArray(funcionarios) ? (
+          <div className="text-base-content/60">Erro: Dados inválidos recebidos da API</div>
+        ) : funcionarios.length === 0 ? (
+          <div className="text-base-content/60">Nenhum candidato cadastrado.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="table w-full">
@@ -613,13 +786,11 @@ export default function Candidatos() {
                     }}
                   >
                     <td>{f.nome}</td>
-                    <td>{f.dtNascimento}</td>
+                    <td>{f.dataNascimento ? f.dataNascimento.split('-').reverse().join('/') : ''}</td>
                     <td>{formatCPF(f.cpf)}</td>
                     <td>{f.telefone1}</td>
-                    <td>{sexoOptions.find((s) => s.value === f.sexo)?.label || ""}</td>
-                    <td>
-                      {escolaridadeOptions.find((e) => e.value === f.escolaridade)?.label || ""}
-                    </td>
+                    <td>{sexoOptions.find((s) => s.value === f.genero)?.label || ""}</td>
+                    <td>{f.escolaridade}</td>
                     <td>{getStatusBadge(f.status)}</td>
                     <td className="flex gap-1">
                       <button
