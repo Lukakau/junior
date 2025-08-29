@@ -8,6 +8,7 @@ import {
   FiCalendar,
   FiClock,
   FiX,
+  FiSearch,
 } from "react-icons/fi";
 import Select from "@/components/Select";
 import Input from "@/components/Input";
@@ -48,6 +49,16 @@ function validarHora(hora) {
   return /^([0-1][0-9]|2[0-3]):([0-5][0-9])$/.test(hora);
 }
 
+// Função para formatar CPF
+function formatCPF(str) {
+  const nums = str.replace(/\D/g, "").slice(0, 11);
+  if (nums.length === 0) return "";
+  if (nums.length <= 3) return nums;
+  if (nums.length <= 6) return `${nums.slice(0, 3)}.${nums.slice(3)}`;
+  if (nums.length <= 9) return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6)}`;
+  return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
+}
+
 export default function Entrevistas() {
   const [entrevistas, setEntrevistas] = useState([]);
   const [candidatos, setCandidatos] = useState([]);
@@ -61,6 +72,8 @@ export default function Entrevistas() {
   const [candidatosSelecionados, setCandidatosSelecionados] = useState([]);
   const [candidatoVisualizacao, setCandidatoVisualizacao] = useState(null);
   const [validationErrors, setValidationErrors] = useState({});
+  const [pesquisaCandidato, setPesquisaCandidato] = useState("");
+  const [candidatosSelecionadosModal, setCandidatosSelecionadosModal] = useState([]);
   const [form, setForm] = useState({
     data: "",
     hora: "",
@@ -146,8 +159,7 @@ export default function Entrevistas() {
       const response = await fetch(`${API_BASE_URL}/interviews/${entrevistaId}/candidates`);
       
       if (response.status === 404) {
-        setCandidatosEntrevista([]);
-        return;
+        return [];
       }
       
       if (!response.ok) {
@@ -165,22 +177,32 @@ export default function Entrevistas() {
       }
       
       // Garantir que cada candidato tenha um id
-      const candidatosComIds = candidatosData.map((candidato, index) => ({
+      return candidatosData.map((candidato, index) => ({
         ...candidato,
         id: candidato.id || `temp-${index}`
       }));
-      
-      setCandidatosEntrevista(candidatosComIds);
     } catch (error) {
       console.error('Erro ao carregar candidatos da entrevista:', error);
+      return [];
     }
   };
 
+  // Filtrar candidatos com base na pesquisa
+  const filtrarCandidatos = () => {
+    if (!pesquisaCandidato) return candidatos;
+    
+    const termo = pesquisaCandidato.toLowerCase();
+    return candidatos.filter(candidato => 
+      candidato.nome.toLowerCase().includes(termo) || 
+      (candidato.cpf && candidato.cpf.toLowerCase().includes(termo))
+    );
+  };
+
   // Abrir modal para criar/editar entrevista
-  const openModal = (entrevista = null) => {
+  const openModal = async (entrevista = null) => {
     if (entrevista) {
       // Buscar candidatos da entrevista
-      fetchCandidatosEntrevista(entrevista.id);
+      const candidatosDaEntrevista = await fetchCandidatosEntrevista(entrevista.id);
       
       // Converter a data/hora ISO para os campos separados
       const dataHora = new Date(entrevista.data_hora);
@@ -197,7 +219,7 @@ export default function Entrevistas() {
         observacao: entrevista.observacao || "",
       });
       setEditId(entrevista.id);
-      setCandidatosSelecionados(Array.isArray(entrevista.candidatos) ? entrevista.candidatos : []);
+      setCandidatosSelecionados(candidatosDaEntrevista);
     } else {
       setForm({
         data: "",
@@ -213,9 +235,9 @@ export default function Entrevistas() {
   };
 
   // Abrir modal somente visualização
-  const openViewModal = (entrevista) => {
+  const openViewModal = async (entrevista) => {
     // Buscar candidatos da entrevista
-    fetchCandidatosEntrevista(entrevista.id);
+    const candidatosDaEntrevista = await fetchCandidatosEntrevista(entrevista.id);
     
     const dataHora = new Date(entrevista.data_hora);
     const data = dataHora.toLocaleDateString('pt-BR');
@@ -232,7 +254,7 @@ export default function Entrevistas() {
     });
     setEditId(null);
     setViewId(entrevista.id);
-    setCandidatosSelecionados(Array.isArray(entrevista.candidatos) ? entrevista.candidatos : []);
+    setCandidatosSelecionados(candidatosDaEntrevista);
     setModalOpen(true);
     document.getElementById("modal_entrevista").showModal();
   };
@@ -248,6 +270,8 @@ export default function Entrevistas() {
 
   // Abrir modal de seleção de candidatos
   const openCandidatosModal = () => {
+    setPesquisaCandidato("");
+    setCandidatosSelecionadosModal([]);
     setCandidatosModalOpen(true);
     document.getElementById("modal_candidatos").showModal();
   };
@@ -258,11 +282,23 @@ export default function Entrevistas() {
     document.getElementById("modal_candidatos").close();
   };
 
-  // Adicionar candidato à entrevista
-  const adicionarCandidato = (candidato) => {
-    if (!candidatosSelecionados.some(c => c.id === candidato.id)) {
-      setCandidatosSelecionados([...candidatosSelecionados, candidato]);
+  // Selecionar/deselecionar candidato no modal
+  const toggleSelecaoCandidato = (candidato) => {
+    if (candidatosSelecionadosModal.some(c => c.id === candidato.id)) {
+      setCandidatosSelecionadosModal(candidatosSelecionadosModal.filter(c => c.id !== candidato.id));
+    } else {
+      setCandidatosSelecionadosModal([...candidatosSelecionadosModal, candidato]);
     }
+  };
+
+  // Adicionar candidatos selecionados à entrevista
+  const adicionarCandidatosSelecionados = () => {
+    // Filtrar candidatos que ainda não foram adicionados
+    const novosCandidatos = candidatosSelecionadosModal.filter(
+      candidato => !candidatosSelecionados.some(c => c.id === candidato.id)
+    );
+    
+    setCandidatosSelecionados([...candidatosSelecionados, ...novosCandidatos]);
     closeCandidatosModal();
   };
 
@@ -636,38 +672,49 @@ export default function Entrevistas() {
       {/* Modal de Seleção de Candidatos */}
       <dialog id="modal_candidatos" className="modal">
         <div className="modal-box">
-          <h3 className="font-bold text-lg mb-4">Selecionar Candidato</h3>
+          <h3 className="font-bold text-lg mb-4">Selecionar Candidatos</h3>
+          
+          {/* Campo de pesquisa */}
+          <div className="relative mb-4">
+            <FiSearch className="absolute left-3 top-3 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Pesquisar por nome ou CPF..."
+              className="input input-bordered pl-10 w-full"
+              value={pesquisaCandidato}
+              onChange={(e) => setPesquisaCandidato(e.target.value)}
+            />
+          </div>
           
           <div className="overflow-x-auto max-h-96">
             <table className="table table-zebra table-sm">
               <thead>
                 <tr>
+                  <th></th>
                   <th>Nome</th>
-                  <th className="w-10">Ações</th>
+                  <th>CPF</th>
                 </tr>
               </thead>
               <tbody>
-                {candidatos && candidatos.length > 0 ? (
-                  candidatos.map((candidato) => (
+                {filtrarCandidatos().length > 0 ? (
+                  filtrarCandidatos().map((candidato) => (
                     <tr key={candidato.id}>
-                      <td>{candidato.nome}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-xs"
-                          onClick={() => adicionarCandidato(candidato)}
-                          disabled={candidatosSelecionados.some(c => c.id === candidato.id)}
-                          title={candidatosSelecionados.some(c => c.id === candidato.id) ? "Já adicionado" : "Adicionar"}
-                        >
-                          <FiPlus />
-                        </button>
+                        <input
+                          type="checkbox"
+                          className="checkbox"
+                          checked={candidatosSelecionadosModal.some(c => c.id === candidato.id)}
+                          onChange={() => toggleSelecaoCandidato(candidato)}
+                        />
                       </td>
+                      <td>{candidato.nome}</td>
+                      <td>{candidato.cpf ? formatCPF(candidato.cpf) : 'N/A'}</td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={2} className="text-center py-4 text-base-content/60">
-                      Nenhum candidato disponível
+                    <td colSpan={3} className="text-center py-4 text-base-content/60">
+                      Nenhum candidato encontrado
                     </td>
                   </tr>
                 )}
@@ -676,6 +723,14 @@ export default function Entrevistas() {
           </div>
           
           <div className="modal-action">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={adicionarCandidatosSelecionados}
+              disabled={candidatosSelecionadosModal.length === 0}
+            >
+              Adicionar Selecionados ({candidatosSelecionadosModal.length})
+            </button>
             <button type="button" className="btn" onClick={closeCandidatosModal}>
               Fechar
             </button>
@@ -699,19 +754,19 @@ export default function Entrevistas() {
               <div>
                 <label className="block text-xs text-base-content/70 font-semibold mb-1">CPF</label>
                 <div className="min-h-[2.5rem] flex items-center">
-                  {candidatoVisualizacao.cpf}
+                  {candidatoVisualizacao.cpf ? formatCPF(candidatoVisualizacao.cpf) : 'N/A'}
                 </div>
               </div>
               <div>
                 <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone</label>
                 <div className="min-h-[2.5rem] flex items-center">
-                  {candidatoVisualizacao.telefone1}
+                  {candidatoVisualizacao.telefone1 || 'N/A'}
                 </div>
               </div>
               <div>
                 <label className="block text-xs text-base-content/70 font-semibold mb-1">Data de Nascimento</label>
                 <div className="min-h-[2.5rem] flex items-center">
-                  {candidatoVisualizacao.dataNascimento}
+                  {candidatoVisualizacao.dataNascimento || 'N/A'}
                 </div>
               </div>
             </div>
