@@ -18,14 +18,19 @@ const statusOptions = [
   { value: "NEW", label: "Novo Candidato", color: "primary" },
   { value: "CONTACTED", label: "Contato Inicial", color: "info" },
   { value: "DECLINED", label: "Vaga Rejeitada", color: "warning" },
-  { value: "DECLASSIFIED_FOREVER", label: "Desclassificado Permanentemente", color: "error" },
+  { value: "DECLASSIFIED_FOREVER", label: "Desclassificado Permanente", color: "error" },
   { value: "NO_PHONE", label: "Sem Contato", color: "neutral" },
   { value: "INTERVIEW_SCHEDULED", label: "Entrevista Agendada", color: "success" },
   { value: "DOCUMENTATION", label: "Documentação", color: "success" },
   { value: "HIRED", label: "Contratado", color: "success" },
-  { value: "DECLASSIFIED_TEMP", label: "Desclassificado Temporariamente", color: "warning" },
+  { value: "DECLASSIFIED_TEMP", label: "Desclassificado", color: "warning" },
   { value: "DATABASE", label: "Banco de Talentos", color: "info" },
 ];
+
+// Filtro para remover status indesejados do select
+const filteredStatusOptions = statusOptions.filter(
+  opt => !['INTERVIEW_SCHEDULED', 'HIRED', 'DOCUMENTATION'].includes(opt.value)
+);
 
 const sexoOptions = [
   { value: "MASCULINO", label: "Masculino" },
@@ -67,6 +72,25 @@ function formatCPF(str) {
   if (nums.length <= 6) return `${nums.slice(0, 3)}.${nums.slice(3)}`;
   if (nums.length <= 9) return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6)}`;
   return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
+}
+
+// Função para calcular idade a partir de DD/MM/AAAA
+function calcularIdade(dataNascimento) {
+  if (!dataNascimento || dataNascimento.length < 10) return "";
+  
+  const [dia, mes, ano] = dataNascimento.split('/').map(Number);
+  const hoje = new Date();
+  const dataNasc = new Date(ano, mes - 1, dia);
+  
+  let idade = hoje.getFullYear() - dataNasc.getFullYear();
+  const mesAtual = hoje.getMonth();
+  const diaAtual = hoje.getDate();
+  
+  if (mesAtual < mes - 1 || (mesAtual === mes - 1 && diaAtual < dia)) {
+    idade--;
+  }
+  
+  return `${idade} anos`;
 }
 
 // Função para fazer chamadas à API
@@ -134,6 +158,7 @@ const convertFromApiFormat = (apiData) => {
     escolaridade: escolaridadeValue,
     status: apiData.status,
     reservista: apiData.reservista || false,
+    observacoes: apiData.observacoes || []
   };
 };
 
@@ -142,8 +167,12 @@ export default function Candidatos() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [editId, setEditId] = useState(null);
   const [viewId, setViewId] = useState(null);
+  const [selectedCandidate, setSelectedCandidate] = useState(null);
+  const [newStatus, setNewStatus] = useState("");
+  const [observacao, setObservacao] = useState("");
   const [form, setForm] = useState({
     nome: "",
     dtNascimento: "",
@@ -216,6 +245,46 @@ export default function Candidatos() {
     return funcionarios.some(
       f => onlyNumbers(f.telefone1) === cleanPhone && f.id !== currentId
     );
+  };
+
+  // Abrir modal para alterar status
+  const openStatusModal = (candidate, status) => {
+    setSelectedCandidate(candidate);
+    setNewStatus(status);
+    setObservacao("");
+    setStatusModalOpen(true);
+    document.getElementById("modal_status").showModal();
+  };
+
+  // Fechar modal de status
+  const closeStatusModal = () => {
+    setStatusModalOpen(false);
+    setSelectedCandidate(null);
+    setNewStatus("");
+    setObservacao("");
+    document.getElementById("modal_status").close();
+  };
+
+  // Atualizar status do candidato
+  const handleStatusUpdate = async () => {
+    if (!selectedCandidate || !newStatus || !observacao) return;
+    
+    try {
+      await apiRequest(`/candidates/${selectedCandidate.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: newStatus,
+          observacao: observacao
+        }),
+      });
+      
+      // Atualizar a lista de candidatos
+      await fetchCandidatos();
+      closeStatusModal();
+    } catch (error) {
+      console.error('Erro ao atualizar status:', error);
+      alert('Erro ao atualizar status: ' + error.message);
+    }
   };
 
   // Limpa o form ao abrir a modal
@@ -488,7 +557,41 @@ export default function Candidatos() {
         </button>
       </div>
 
-      {/* Modal */}
+      {/* Modal de Status */}
+      <dialog id="modal_status" className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg mb-4">Alterar Status</h3>
+          <p className="mb-4">Alterando status para: {selectedCandidate?.nome}</p>
+          
+          <div className="form-control w-full mb-4">
+            <label className="label">
+              <span className="label-text">Observação</span>
+            </label>
+            <textarea 
+              className="textarea textarea-bordered h-24" 
+              placeholder="Digite a observação para a mudança de status"
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+              required
+            />
+          </div>
+          
+          <div className="modal-action">
+            <button 
+              className="btn btn-primary" 
+              onClick={handleStatusUpdate}
+              disabled={!observacao.trim()}
+            >
+              Confirmar
+            </button>
+            <button className="btn" onClick={closeStatusModal}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </dialog>
+
+      {/* Modal de Candidato */}
       <dialog id="modal_funcionario" className="modal">
         <form
           method="dialog"
@@ -510,13 +613,13 @@ export default function Candidatos() {
             {viewId ? (
               <>
                 {renderCopyableField({ label: "Nome", value: form.nome, id: "nomeInput" })}
-                {/* Data de Nascimento sem botão de copiar */}
+                {/* Idade */}
                 <div className="w-full">
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                    Data de Nascimento
+                    Idade
                   </label>
                   <div className="min-h-[2.5rem] flex items-center">
-                    {form.dtNascimento}
+                    {calcularIdade(form.dtNascimento)}
                   </div>
                 </div>
                 {/* CPF com copiar */}
@@ -550,6 +653,21 @@ export default function Candidatos() {
                     {getStatusBadge(form.status)}
                   </div>
                 </div>
+                {/* Observações */}
+                {form.observacoes && form.observacoes.length > 0 && (
+                  <div className="w-full">
+                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
+                      Observações
+                    </label>
+                    <div className="border rounded p-3 max-h-40 overflow-y-auto">
+                      {form.observacoes.map((obs, index) => (
+                        <div key={index} className="text-sm mb-2 p-2 bg-base-200 rounded">
+                          {obs}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {/* Reservista - só aparece se for masculino */}
                 {form.sexo === "MASCULINO" && (
                   <div className="w-full">
@@ -666,21 +784,12 @@ export default function Candidatos() {
                     required: true,
                   })}
                 </div>
-                <div>
+                {/* Status - apenas exibição para novo candidato */}
+                <div className="w-full flex items-center flex-col">
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Status</label>
-                  {renderSelect({
-                    label: undefined,
-                    options: statusOptions.map((opt) => ({
-                      ...opt,
-                      className: `badge badge-${opt.color}`,
-                    })),
-                    value: statusOptions.find((opt) => opt.value === form.status),
-                    onChange: (opt) => handleChange("status", opt?.value || ""),
-                    required: true,
-                    getOptionLabel: (opt) => (
-                      <span className={`badge badge-${opt.color}`}>{opt.label}</span>
-                    ),
-                  })}
+                  <div className="min-h-[2.5rem] flex items-center justify-center">
+                    {getStatusBadge(form.status)}
+                  </div>
                 </div>
                 {/* Reservista - só aparece se for masculino */}
                 {form.sexo === "MASCULINO" && (
@@ -761,71 +870,77 @@ export default function Candidatos() {
               <thead>
                 <tr>
                   <th>Nome</th>
-                  <th>Data Nasc.</th>
+                  <th>Idade</th>
                   <th>CPF</th>
-                  <th>Telefone</th>
-                  <th>Sexo</th>
-                  <th>Escolaridade</th>
                   <th>Status</th>
                   <th>Ações</th>
                 </tr>
               </thead>
               <tbody>
-                {funcionarios.map((f) => (
-                  <tr
-                    key={f.id}
-                    className="cursor-pointer hover:bg-base-200"
-                    onClick={e => {
-                      // Evita abrir ao clicar nos botões de ação
-                      if (
-                        e.target.closest("button") ||
-                        e.target.closest("svg")
-                      )
-                        return;
-                      openViewModal(f);
-                    }}
-                  >
-                    <td>{f.nome}</td>
-                    <td>{f.dataNascimento ? f.dataNascimento.split('-').reverse().join('/') : ''}</td>
-                    <td>{formatCPF(f.cpf)}</td>
-                    <td>{f.telefone1}</td>
-                    <td>{sexoOptions.find((s) => s.value === f.genero)?.label || ""}</td>
-                    <td>{f.escolaridade}</td>
-                    <td>{getStatusBadge(f.status)}</td>
-                    <td className="flex gap-1">
-                      <button
-                        className="btn btn-ghost btn-xs"
-                        onClick={e => {
-                          e.stopPropagation();
-                          openModal(f);
-                        }}
-                        title="Editar"
-                      >
-                        <FiEdit />
-                      </button>
-                      <button
-                        className="btn btn-ghost btn-xs"
-                        onClick={e => {
-                          e.stopPropagation();
-                          openViewModal(f);
-                        }}
-                        title="Visualizar"
-                      >
-                        <FiEye />
-                      </button>
-                      <button
-                        className="btn btn-xs bg-red-100 text-red-700 border-none hover:bg-red-200"
-                        onClick={e => {
-                          e.stopPropagation();
-                          handleDelete(f.id);
-                        }}
-                        title="Excluir"
-                      >
-                        <FiTrash2 />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {funcionarios.map((f) => {
+                  // Converter data de nascimento para idade
+                  const idade = f.dataNascimento ? 
+                    calcularIdade(f.dataNascimento.split('-').reverse().join('/')) : '';
+                  
+                  return (
+                    <tr
+                      key={f.id}
+                      className="hover:bg-base-200 cursor-pointer"
+                      onClick={() => openViewModal(f)}
+                    >
+                      <td>{f.nome}</td>
+                      <td>{idade}</td>
+                      <td>{formatCPF(f.cpf)}</td>
+                      <td>
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <Select
+                            options={filteredStatusOptions}
+                            value={statusOptions.find(opt => opt.value === f.status) || null}
+                            onChange={(opt) => openStatusModal(f, opt.value)}
+                            getOptionLabel={(opt) => (
+                              <span className={`badge badge-${opt.color}`}>{opt.label}</span>
+                            )}
+                            menuPlacement="auto"
+                            isSearchable={false}
+                            className="w-48"
+                            components={{
+                              MenuList: (menuProps) => (
+                                <div style={{ maxHeight: 180, overflowY: "auto" }}>
+                                  {menuProps.children}
+                                </div>
+                              ),
+                            }}
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            className="btn btn-ghost btn-xs"
+                            onClick={() => openModal(f)}
+                            title="Editar"
+                          >
+                            <FiEdit />
+                          </button>
+                          <button
+                            className="btn btn-ghost btn-xs"
+                            onClick={() => openViewModal(f)}
+                            title="Visualizar"
+                          >
+                            <FiEye />
+                          </button>
+                          <button
+                            className="btn btn-xs bg-red-100 text-red-700 border-none hover:bg-red-200"
+                            onClick={() => handleDelete(f.id)}
+                            title="Excluir"
+                          >
+                            <FiTrash2 />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

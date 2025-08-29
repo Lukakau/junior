@@ -8,6 +8,7 @@ import ForbiddenPage from "@/layout/ForbiddenPage";
 // Home
 const HomePage = lazy(() => (import("@/modules/home/HomePage")));
 const Candidatos = lazy(() => import("@/modules/home/Candidatos"));
+const Entrevistas = lazy(() => import("@/modules/home/Entrevistas"));
 
 // Admin
 const GestaoAcessosPage = lazy(() =>
@@ -67,6 +68,10 @@ const ROUTE_CONFIG = {
     {
       path: "/candidatos",
       element: <Candidatos />,
+    },
+    {
+      path: "/entrevistas",
+      element: <Entrevistas />,
     },
   ],
 

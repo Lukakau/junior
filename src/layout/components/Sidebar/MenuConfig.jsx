@@ -2,6 +2,8 @@
 import { FiHome } from "react-icons/fi";
 import { RiInputField, RiUserForbidLine, RiHealthBookLine } from "react-icons/ri";
 import { CgPlayButtonR, CgFileDocument } from "react-icons/cg";
+import { IoMdContacts } from "react-icons/io";
+
 import {
   MdScreenshotMonitor,
   MdRadioButtonChecked,
@@ -43,6 +45,12 @@ export const menuConfig = {
         to: "/candidatos",
         icon: <FaUserTag />
       },
+      {
+        label: "Entrevistas",
+        to: "/entrevistas",
+        icon: <IoMdContacts />
+      },
+
     ]
   },
   adminSection: {

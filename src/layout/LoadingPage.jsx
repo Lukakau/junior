@@ -22,7 +22,7 @@ export default function LoadingPage() {
       </div>
 
       {/* Linhas da Tabela (Skeletons) */}
-      <div className="skeleton rounded-box bg-base-200 p-6 pt-4.5 w-full shadow-md w-full">
+      <div className="skeleton rounded-box bg-base-200 p-6 pt-4.5 shadow-md w-full">
         <div className="skeleton h-10 w-64 pb-3 mb-4.5"></div>
         <div className="h-0.5 w-full skeleton mb-4.5"></div>
         <div className="space-y-4 w-full">

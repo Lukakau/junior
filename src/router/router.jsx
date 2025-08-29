@@ -23,16 +23,7 @@ const LazyWrapper = (Component) => (
 // 🧱 Páginas lazy carregadas dinamicamente
 const HomePage = lazy(() => import("@/modules/home/HomePage"));
 const Candidatos = lazy(() => import("@/modules/home/Candidatos"));
-
-const gestaoAtestadosLoader = async () => {
-  // Simulando delay de API
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      console.log("Dados carregados do loader.");
-      resolve({ status: "ok" });
-    }, 2000);
-  });
-};
+const Entrevistas = lazy(() => import("@/modules/home/Entrevistas"));
 
 const GestaoAcessosPage = lazy(() =>
   import("@/modules/admin/GestaoAcessosPage")
@@ -112,7 +103,13 @@ export const router = createBrowserRouter([
       // Rota para Candidatos
       createRoute({ 
         path: "candidatos", 
-        element: Candidatos }),
+        element: Candidatos
+       }),
+
+      createRoute({ 
+        path: "entrevistas", 
+        element: Entrevistas
+       }),
 
       // Admin
       createRoute({
