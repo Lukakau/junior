@@ -62,7 +62,6 @@ function formatCPF(str) {
 export default function Entrevistas() {
   const [entrevistas, setEntrevistas] = useState([]);
   const [candidatos, setCandidatos] = useState([]);
-  const [candidatosEntrevista, setCandidatosEntrevista] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -86,37 +85,79 @@ export default function Entrevistas() {
     fetchCandidatos();
   }, []);
 
-  const fetchEntrevistas = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await fetch(`${API_BASE_URL}/interviews`);
-      
-      if (response.status === 404) {
-        setEntrevistas([]);
-        return;
-      }
-      
-      if (!response.ok) {
-        throw new Error('Erro ao carregar entrevistas');
-      }
-      
-      const data = await response.json();
-      
-      const entrevistasComCandidatos = Array.isArray(data) ? data.map(entrevista => ({
-        ...entrevista,
-        candidatos: Array.isArray(entrevista.candidatos) ? entrevista.candidatos : []
-      })) : [];
-      setEntrevistas(entrevistasComCandidatos);
-    } catch (error) {
-      console.error('Erro ao carregar entrevistas:', error);
-      if (!error.message.includes('404')) {
-        setError('Erro ao carregar entrevistas. Verifique a conexão com a API.');
-      }
-    } finally {
-      setLoading(false);
+// ... (código anterior)
+
+const fetchEntrevistas = async () => {
+  try {
+    setLoading(true);
+    setError(null);
+    const response = await fetch(`${API_BASE_URL}/interviews`);
+    
+    if (response.status === 404) {
+      setEntrevistas([]);
+      return;
     }
-  };
+    
+    if (!response.ok) {
+      throw new Error('Erro ao carregar entrevistas');
+    }
+    
+    const data = await response.json();
+    
+    // Verificar se a resposta é um array ou um objeto com propriedade data
+    let entrevistasData = [];
+    if (Array.isArray(data)) {
+      entrevistasData = data;
+    } else if (data.data && Array.isArray(data.data)) {
+      entrevistasData = data.data;
+    } else if (data.interviews && Array.isArray(data.interviews)) {
+      entrevistasData = data.interviews;
+    } else {
+      console.error('Formato de resposta inesperado da API:', data);
+      setEntrevistas([]);
+      return;
+    }
+    
+    // Para cada entrevista, buscar seus candidatos
+    const entrevistasComCandidatos = await Promise.all(
+      entrevistasData.map(async (entrevista) => {
+        try {
+          const responseCandidatos = await fetch(`${API_BASE_URL}/interviews/${entrevista.id}/candidates`);
+          if (responseCandidatos.ok) {
+            const candidatosData = await responseCandidatos.json();
+            return {
+              ...entrevista,
+              candidatos: candidatosData,
+              candidateCount: candidatosData.length
+            };
+          }
+          return {
+            ...entrevista,
+            candidatos: [],
+            candidateCount: 0
+          };
+        } catch (error) {
+          console.error(`Erro ao carregar candidatos da entrevista ${entrevista.id}:`, error);
+          return {
+            ...entrevista,
+            candidatos: [],
+            candidateCount: 0
+          };
+        }
+      })
+    );
+    
+    setEntrevistas(entrevistasComCandidatos);
+  } catch (error) {
+    console.error('Erro ao carregar entrevistas:', error);
+    if (!error.message.includes('404')) {
+      setError('Erro ao carregar entrevistas. Verifique a conexão com a API.');
+    }
+    setEntrevistas([]);
+  } finally {
+    setLoading(false);
+  }
+};
 
   const fetchCandidatos = async () => {
     try {
@@ -153,40 +194,6 @@ export default function Entrevistas() {
     }
   };
 
-  // Buscar candidatos de uma entrevista específica
-  const fetchCandidatosEntrevista = async (entrevistaId) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/interviews/${entrevistaId}/candidates`);
-      
-      if (response.status === 404) {
-        return [];
-      }
-      
-      if (!response.ok) {
-        throw new Error('Erro ao carregar candidatos da entrevista');
-      }
-      
-      const data = await response.json();
-      
-      // Verificar se a resposta é um array ou tem uma propriedade data
-      let candidatosData = [];
-      if (Array.isArray(data)) {
-        candidatosData = data;
-      } else if (data.data && Array.isArray(data.data)) {
-        candidatosData = data.data;
-      }
-      
-      // Garantir que cada candidato tenha um id
-      return candidatosData.map((candidato, index) => ({
-        ...candidato,
-        id: candidato.id || `temp-${index}`
-      }));
-    } catch (error) {
-      console.error('Erro ao carregar candidatos da entrevista:', error);
-      return [];
-    }
-  };
-
   // Filtrar candidatos com base na pesquisa
   const filtrarCandidatos = () => {
     if (!pesquisaCandidato) return candidatos;
@@ -202,7 +209,15 @@ export default function Entrevistas() {
   const openModal = async (entrevista = null) => {
     if (entrevista) {
       // Buscar candidatos da entrevista
-      const candidatosDaEntrevista = await fetchCandidatosEntrevista(entrevista.id);
+      let candidatosDaEntrevista = [];
+      try {
+        const response = await fetch(`${API_BASE_URL}/interviews/${entrevista.id}/candidates`);
+        if (response.ok) {
+          candidatosDaEntrevista = await response.json();
+        }
+      } catch (error) {
+        console.error('Erro ao carregar candidatos da entrevista:', error);
+      }
       
       // Converter a data/hora ISO para os campos separados
       const dataHora = new Date(entrevista.data_hora);
@@ -237,7 +252,15 @@ export default function Entrevistas() {
   // Abrir modal somente visualização
   const openViewModal = async (entrevista) => {
     // Buscar candidatos da entrevista
-    const candidatosDaEntrevista = await fetchCandidatosEntrevista(entrevista.id);
+    let candidatosDaEntrevista = [];
+    try {
+      const response = await fetch(`${API_BASE_URL}/interviews/${entrevista.id}/candidates`);
+      if (response.ok) {
+        candidatosDaEntrevista = await response.json();
+      }
+    } catch (error) {
+      console.error('Erro ao carregar candidatos da entrevista:', error);
+    }
     
     const dataHora = new Date(entrevista.data_hora);
     const data = dataHora.toLocaleDateString('pt-BR');
@@ -377,12 +400,6 @@ export default function Entrevistas() {
         parseInt(minutos)
       ).toISOString();
       
-      const entrevistaData = {
-        data_hora: dataHoraISO,
-        observacao: form.observacao,
-        candidatos: candidatosSelecionados.map(c => c.id)
-      };
-      
       if (editId) {
         // Atualizar entrevista existente
         const response = await fetch(`${API_BASE_URL}/interviews/${editId}`, {
@@ -390,10 +407,44 @@ export default function Entrevistas() {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(entrevistaData),
+          body: JSON.stringify({
+            data_hora: dataHoraISO,
+            observacao: form.observacao
+          }),
         });
         
         if (response.ok) {
+          // Primeiro, remover todos os candidatos atuais
+          const entrevistaAtual = entrevistas.find(e => e.id === editId);
+          if (entrevistaAtual && entrevistaAtual.candidatos) {
+            for (const candidato of entrevistaAtual.candidatos) {
+              await fetch(`${API_BASE_URL}/schedules`, {
+                method: 'DELETE',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  candidateId: candidato.id,
+                  interviewId: editId
+                })
+              });
+            }
+          }
+          
+          // Agendar os novos candidatos
+          for (const candidato of candidatosSelecionados) {
+            await fetch(`${API_BASE_URL}/schedules`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                candidateId: candidato.id,
+                interviewId: editId
+              })
+            });
+          }
+          
           await fetchEntrevistas();
           closeModal();
         } else {
@@ -406,10 +457,29 @@ export default function Entrevistas() {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(entrevistaData),
+          body: JSON.stringify({
+            data_hora: dataHoraISO,
+            observacao: form.observacao
+          }),
         });
         
         if (response.ok) {
+          const novaEntrevista = await response.json();
+          
+          // Agendar cada candidato na nova entrevista
+          for (const candidato of candidatosSelecionados) {
+            await fetch(`${API_BASE_URL}/schedules`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                candidateId: candidato.id,
+                interviewId: novaEntrevista.id
+              })
+            });
+          }
+          
           await fetchEntrevistas();
           closeModal();
         } else {
@@ -817,7 +887,7 @@ export default function Entrevistas() {
                   >
                     <td>{formatarDataExibicao(entrevista.data_hora)}</td>
                     <td>{formatarHoraExibicao(entrevista.data_hora)}</td>
-                    <td>{(entrevista.candidatos && entrevista.candidatos.length) || 0} candidato(s)</td>
+                    <td>{entrevista.candidateCount || 0} candidato(s)</td>
                     <td>
                       <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                         <button

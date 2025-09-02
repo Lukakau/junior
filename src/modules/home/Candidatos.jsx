@@ -7,30 +7,26 @@ import {
   FiTrash2,
   FiCopy,
   FiAlertCircle,
+  FiList,
+  FiCalendar,
 } from "react-icons/fi";
 import Select from "@/components/Select";
 import Input from "@/components/Input";
-
 const API_BASE_URL = "http://172.32.1.74:3000";
 
 // Opções atualizadas para corresponder aos enums da API
 const statusOptions = [
   { value: "NEW", label: "Novo Candidato", color: "primary" },
+  { value: "INTERVIEW_SCHEDULED", label: "Entrevista Agendada", color: "success" },
   { value: "CONTACTED", label: "Contato Inicial", color: "info" },
   { value: "DECLINED", label: "Vaga Rejeitada", color: "warning" },
   { value: "DECLASSIFIED_FOREVER", label: "Desclassificado Permanente", color: "error" },
   { value: "NO_PHONE", label: "Sem Contato", color: "neutral" },
-  { value: "INTERVIEW_SCHEDULED", label: "Entrevista Agendada", color: "success" },
   { value: "DOCUMENTATION", label: "Documentação", color: "success" },
   { value: "HIRED", label: "Contratado", color: "success" },
   { value: "DECLASSIFIED_TEMP", label: "Desclassificado", color: "warning" },
   { value: "DATABASE", label: "Banco de Talentos", color: "info" },
 ];
-
-// Filtro para remover status indesejados do select
-const filteredStatusOptions = statusOptions.filter(
-  opt => !['INTERVIEW_SCHEDULED', 'HIRED', 'DOCUMENTATION'].includes(opt.value)
-);
 
 const sexoOptions = [
   { value: "MASCULINO", label: "Masculino" },
@@ -39,12 +35,12 @@ const sexoOptions = [
 ];
 
 const escolaridadeOptions = [
-  { value: "FUNDAMENTAL_INCOMPLETO", label: "Fundamental Incompleto" },
-  { value: "FUNDAMENTAL_COMPLETO", label: "Fundamental Completo" },
-  { value: "MEDIO_INCOMPLETO", label: "Médio Incompleto" },
   { value: "MEDIO_COMPLETO", label: "Médio Completo" },
-  { value: "SUPERIOR_INCOMPLETO", label: "Superior Incompleto" },
+  { value: "FUNDAMENTAL_COMPLETO", label: "Fundamental Completo" },
   { value: "SUPERIOR_COMPLETO", label: "Superior Completo" },
+  { value: "MEDIO_INCOMPLETO", label: "Médio Incompleto" },
+  { value: "FUNDAMENTAL_INCOMPLETO", label: "Fundamental Incompleto" },
+  { value: "SUPERIOR_INCOMPLETO", label: "Superior Incompleto" },
   { value: "POS_GRADUACAO", label: "Pós-graduação" },
   { value: "MESTRADO", label: "Mestrado" },
   { value: "DOUTORADO", label: "Doutorado" },
@@ -101,7 +97,6 @@ async function apiRequest(endpoint, options = {}) {
       'Content-Type': 'application/json',
     },
   };
-
   try {
     const response = await fetch(url, { ...defaultOptions, ...options });
     
@@ -122,7 +117,7 @@ const convertToApiFormat = (formData) => {
   // Converter data do formato DD/MM/AAAA para AAAA-MM-DD
   const [day, month, year] = formData.dtNascimento.split('/');
   const dataNascimento = `${year}-${month}-${day}`;
-
+  
   return {
     nome: formData.nome,
     telefone1: onlyNumbers(formData.telefone1),
@@ -131,7 +126,7 @@ const convertToApiFormat = (formData) => {
     genero: formData.sexo,
     reservista: formData.reservista || false,
     escolaridade: escolaridadeOptions.find(opt => opt.value === formData.escolaridade)?.label || "",
-    cpf: onlyNumbers(formData.cpf),
+    cpf: onlyNumbers(formData.cpf) || null, // CPF não é mais obrigatório
     status: formData.status
   };
 };
@@ -141,12 +136,12 @@ const convertFromApiFormat = (apiData) => {
   // Converter data do formato AAAA-MM-DD para DD/MM/AAAA
   const [year, month, day] = apiData.dataNascimento.split('-');
   const dtNascimento = `${day}/${month}/${year}`;
-
+  
   // Encontrar o valor correspondente na escolaridadeOptions
   const escolaridadeValue = escolaridadeOptions.find(
     opt => opt.label === apiData.escolaridade
   )?.value || "";
-
+  
   return {
     id: apiData.id,
     nome: apiData.nome,
@@ -168,6 +163,11 @@ export default function Candidatos() {
   const [error, setError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [entrevistasModalOpen, setEntrevistasModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [entrevistasDisponiveis, setEntrevistasDisponiveis] = useState([]);
+  const [entrevistaSelecionada, setEntrevistaSelecionada] = useState(null);
+  const [candidateHistory, setCandidateHistory] = useState([]);
   const [editId, setEditId] = useState(null);
   const [viewId, setViewId] = useState(null);
   const [selectedCandidate, setSelectedCandidate] = useState(null);
@@ -231,14 +231,6 @@ export default function Candidatos() {
     }
   };
 
-  // Função para verificar se já existe um CPF cadastrado
-  const isCpfDuplicate = (cpf, currentId = null) => {
-    const cleanCpf = onlyNumbers(cpf);
-    return funcionarios.some(
-      f => onlyNumbers(f.cpf) === cleanCpf && f.id !== currentId
-    );
-  };
-
   // Função para verificar se já existe um telefone cadastrado
   const isPhoneDuplicate = (phone, currentId = null) => {
     const cleanPhone = onlyNumbers(phone);
@@ -247,10 +239,71 @@ export default function Candidatos() {
     );
   };
 
+  // Função para buscar o histórico do candidato
+  const fetchCandidateHistory = async (candidateId) => {
+    try {
+      const history = await apiRequest(`/candidates/${candidateId}/history`);
+      setCandidateHistory(history);
+      setHistoryModalOpen(true);
+      document.getElementById("modal_historico").showModal();
+    } catch (error) {
+      console.error('Erro ao carregar histórico:', error);
+      alert('Erro ao carregar histórico do candidato');
+    }
+  };
+
+  // Função para abrir a modal de entrevistas
+  const abrirModalEntrevistas = async (candidato) => {
+    setSelectedCandidate(candidato);
+    
+    try {
+      // Buscar entrevistas disponíveis
+      const response = await fetch(`${API_BASE_URL}/interviews?page=1&limit=10`);
+      if (response.ok) {
+        const data = await response.json();
+        setEntrevistasDisponiveis(Array.isArray(data) ? data : data.data || []);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar entrevistas:', error);
+    }
+    
+    setEntrevistasModalOpen(true);
+    document.getElementById("modal_entrevistas").showModal();
+  };
+
+  // Função para agendar candidato em entrevista
+  const agendarEntrevista = async () => {
+    if (!selectedCandidate || !entrevistaSelecionada) return;
+    
+    try {
+      // Relacionar o candidato à entrevista
+      const response = await apiRequest(`/interviews/${entrevistaSelecionada.id}/schedule-candidate/${selectedCandidate.id}`, {
+        method: 'PATCH',
+      });
+      
+      // Atualizar status do candidato para INTERVIEW_SCHEDULED
+      await apiRequest(`/candidates/${selectedCandidate.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'INTERVIEW_SCHEDULED',
+          observacao: `Agendado para entrevista em ${entrevistaSelecionada.data_hora}`
+        }),
+      });
+      
+      await fetchCandidatos();
+      setEntrevistasModalOpen(false);
+      setEntrevistaSelecionada(null);
+      document.getElementById("modal_entrevistas").close();
+    } catch (error) {
+      console.error('Erro ao agendar entrevista:', error);
+      alert('Erro ao agendar entrevista: ' + error.message);
+    }
+  };
+
   // Abrir modal para alterar status
-  const openStatusModal = (candidate, status) => {
+  const openStatusModal = (candidate) => {
     setSelectedCandidate(candidate);
-    setNewStatus(status);
+    setNewStatus(candidate.status);
     setObservacao("");
     setStatusModalOpen(true);
     document.getElementById("modal_status").showModal();
@@ -267,7 +320,14 @@ export default function Candidatos() {
 
   // Atualizar status do candidato
   const handleStatusUpdate = async () => {
-    if (!selectedCandidate || !newStatus || !observacao) return;
+    if (!selectedCandidate || !newStatus) return;
+    
+    // Se for INTERVIEW_SCHEDULED, abrir modal de entrevistas
+    if (newStatus === "INTERVIEW_SCHEDULED") {
+      closeStatusModal();
+      abrirModalEntrevistas(selectedCandidate);
+      return;
+    }
     
     try {
       await apiRequest(`/candidates/${selectedCandidate.id}`, {
@@ -354,11 +414,7 @@ export default function Candidatos() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    // Validação simples de telefone e CPF
-    if (onlyNumbers(form.cpf).length !== 11) {
-      alert("CPF inválido. Deve conter 11 números.");
-      return;
-    }
+    // Validação de telefone (CPF não é mais obrigatório)
     if (onlyNumbers(form.telefone1).length < 10) {
       alert("Telefone deve ter DDD e número válido.");
       return;
@@ -370,12 +426,7 @@ export default function Candidatos() {
     
     // Verificar duplicatas antes de enviar
     const errors = {};
-    const cleanCpf = onlyNumbers(form.cpf);
     const cleanPhone = onlyNumbers(form.telefone1);
-    
-    if (isCpfDuplicate(cleanCpf, editId)) {
-      errors.cpf = "Já existe um candidato cadastrado com este CPF.";
-    }
     
     if (isPhoneDuplicate(cleanPhone, editId)) {
       errors.telefone1 = "Já existe um candidato cadastrado com este telefone principal.";
@@ -417,12 +468,7 @@ export default function Candidatos() {
       console.error('Erro ao salvar candidato:', error);
       
       // Verificar se o erro é de duplicata (mesmo após a validação frontend)
-      if (error.message.includes("CPF") || error.message.includes("cpf")) {
-        setValidationErrors({ cpf: "CPF já cadastrado no sistema." });
-        setTimeout(() => {
-          document.getElementById("cpf")?.focus();
-        }, 100);
-      } else if (error.message.includes("telefone") || error.message.includes("phone")) {
+      if (error.message.includes("telefone") || error.message.includes("phone")) {
         setValidationErrors({ telefone1: "Telefone principal já cadastrado no sistema." });
         setTimeout(() => {
           document.getElementById("telefone1")?.focus();
@@ -557,6 +603,34 @@ export default function Candidatos() {
         </button>
       </div>
 
+      {/* Modal de Histórico */}
+      <dialog id="modal_historico" className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg mb-4">Histórico de Alterações</h3>
+          <div className="overflow-y-auto max-h-96">
+            {candidateHistory.length > 0 ? (
+              candidateHistory.map((item) => (
+                <div key={item.id} className="border-b border-base-300 py-3">
+                  <div className="flex justify-between">
+                    <strong>{statusOptions.find(s => s.value === item.status)?.label || item.status}</strong>
+                    <span className="text-sm">{new Date(item.data_evento).toLocaleString('pt-BR')}</span>
+                  </div>
+                  <p><strong>Responsável:</strong> {item.responsavel}</p>
+                  <p><strong>Observação:</strong> {item.observacao}</p>
+                </div>
+              ))
+            ) : (
+              <div className="text-center py-4">Nenhum histórico encontrado.</div>
+            )}
+          </div>
+          <div className="modal-action">
+            <button className="btn" onClick={() => document.getElementById('modal_historico').close()}>
+              Fechar
+            </button>
+          </div>
+        </div>
+      </dialog>
+
       {/* Modal de Status */}
       <dialog id="modal_status" className="modal">
         <div className="modal-box">
@@ -565,26 +639,104 @@ export default function Candidatos() {
           
           <div className="form-control w-full mb-4">
             <label className="label">
-              <span className="label-text">Observação</span>
+              <span className="label-text">Novo Status</span>
             </label>
-            <textarea 
-              className="textarea textarea-bordered h-24" 
-              placeholder="Digite a observação para a mudança de status"
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
-              required
+            <Select
+              options={statusOptions}
+              value={statusOptions.find(opt => opt.value === newStatus) || null}
+              onChange={(opt) => setNewStatus(opt.value)}
+              placeholder="Selecione o status"
+              getOptionLabel={(opt) => (
+                <span className={`badge badge-${opt.color}`}>{opt.label}</span>
+              )}
+              components={{
+                MenuList: (menuProps) => (
+                  <div style={{ maxHeight: 180, overflowY: "auto" }}>
+                    {menuProps.children}
+                  </div>
+                ),
+              }}
             />
           </div>
+          
+          {newStatus !== "INTERVIEW_SCHEDULED" && (
+            <div className="form-control w-full mb-4">
+              <label className="label">
+                <span className="label-text">Observação</span>
+                <span className="label-text-alt">obrigatória</span>
+              </label>
+              <textarea 
+                className="textarea textarea-bordered h-24" 
+                placeholder="Digite a observação para a mudança de status"
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value)}
+                required
+              />
+            </div>
+          )}
           
           <div className="modal-action">
             <button 
               className="btn btn-primary" 
               onClick={handleStatusUpdate}
-              disabled={!observacao.trim()}
+              disabled={!newStatus || (newStatus !== "INTERVIEW_SCHEDULED" && !observacao.trim())}
             >
               Confirmar
             </button>
             <button className="btn" onClick={closeStatusModal}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </dialog>
+
+      {/* Modal de Entrevistas */}
+      <dialog id="modal_entrevistas" className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg mb-4">Selecionar Entrevista</h3>
+          
+          <div className="overflow-y-auto max-h-96">
+            {entrevistasDisponiveis.length > 0 ? (
+              entrevistasDisponiveis.map((entrevista) => (
+                <div
+                  key={entrevista.id}
+                  className={`p-3 mb-2 border rounded-lg cursor-pointer ${
+                    entrevistaSelecionada?.id === entrevista.id ? 'bg-primary text-primary-content' : 'hover:bg-base-200'
+                  }`}
+                  onClick={() => setEntrevistaSelecionada(entrevista)}
+                >
+                  <div className="font-semibold">
+                    {new Date(entrevista.data_hora).toLocaleDateString('pt-BR')} -{' '}
+                    {new Date(entrevista.data_hora).toLocaleTimeString('pt-BR', { 
+                      hour: '2-digit', 
+                      minute: '2-digit' 
+                    })}
+                  </div>
+                  <div className="text-sm">{entrevista.observacao || 'Sem observação'}</div>
+                </div>
+              ))
+            ) : (
+              <div className="text-center py-4 text-base-content/60">
+                Nenhuma entrevista disponível
+              </div>
+            )}
+          </div>
+          
+          <div className="modal-action">
+            <button
+              className="btn btn-primary"
+              onClick={agendarEntrevista}
+              disabled={!entrevistaSelecionada}
+            >
+              Confirmar Agendamento
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setEntrevistasModalOpen(false);
+                document.getElementById("modal_entrevistas").close();
+              }}
+            >
               Cancelar
             </button>
           </div>
@@ -623,7 +775,7 @@ export default function Candidatos() {
                   </div>
                 </div>
                 {/* CPF com copiar */}
-                {renderCopyableField({ label: "CPF", value: formatCPF(form.cpf) })}
+                {form.cpf && renderCopyableField({ label: "CPF", value: formatCPF(form.cpf) })}
                 {/* Telefone com copiar */}
                 {renderCopyableField({ label: "Telefone", value: form.telefone1 })}
                 {/* Sexo sem copiar */}
@@ -719,25 +871,18 @@ export default function Candidatos() {
                   })}
                 </div>
                 <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">CPF</label>
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">CPF (Opcional)</label>
                   {renderInput({
                     id: "cpf",
                     label: undefined,
                     placeholder: "Digite o CPF (somente números)...",
                     value: formatCPF(form.cpf),
                     onChange: (e) => handleChange("cpf", e.target.value),
-                    required: true,
+                    required: false,
                     maxLength: 14,
                     inputMode: "numeric",
-                    autoComplete: "new-password",
-                    className: validationErrors.cpf ? "input-error" : ""
+                    autoComplete: "new-password"
                   })}
-                  {validationErrors.cpf && (
-                    <div className="text-error text-xs mt-1 flex items-center gap-1">
-                      <FiAlertCircle size={14} />
-                      {validationErrors.cpf}
-                    </div>
-                  )}
                 </div>
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone</label>
@@ -866,7 +1011,7 @@ export default function Candidatos() {
           <div className="text-base-content/60">Nenhum candidato cadastrado.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table w-full">
+            <table className="table w-full ">
               <thead>
                 <tr>
                   <th>Nome</th>
@@ -892,29 +1037,10 @@ export default function Candidatos() {
                       <td>{idade}</td>
                       <td>{formatCPF(f.cpf)}</td>
                       <td>
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <Select
-                            options={filteredStatusOptions}
-                            value={statusOptions.find(opt => opt.value === f.status) || null}
-                            onChange={(opt) => openStatusModal(f, opt.value)}
-                            getOptionLabel={(opt) => (
-                              <span className={`badge badge-${opt.color}`}>{opt.label}</span>
-                            )}
-                            menuPlacement="auto"
-                            isSearchable={false}
-                            className="w-48"
-                            components={{
-                              MenuList: (menuProps) => (
-                                <div style={{ maxHeight: 180, overflowY: "auto" }}>
-                                  {menuProps.children}
-                                </div>
-                              ),
-                            }}
-                          />
-                        </div>
+                        {getStatusBadge(f.status)}
                       </td>
                       <td>
-                        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                           <button
                             className="btn btn-ghost btn-xs"
                             onClick={() => openModal(f)}
@@ -928,6 +1054,20 @@ export default function Candidatos() {
                             title="Visualizar"
                           >
                             <FiEye />
+                          </button>
+                          <button
+                            className="btn btn-ghost btn-xs"
+                            onClick={() => openStatusModal(f)}
+                            title="Alterar Status"
+                          >
+                            <FiCalendar />
+                          </button>
+                          <button
+                            className="btn btn-ghost btn-xs"
+                            onClick={() => fetchCandidateHistory(f.id)}
+                            title="Mostrar Histórico"
+                          >
+                            <FiList />
                           </button>
                           <button
                             className="btn btn-xs bg-red-100 text-red-700 border-none hover:bg-red-200"
