@@ -31,6 +31,8 @@ const statusOptions = [
   { value: "DATABASE", label: "Banco de Talentos", color: "info" },
 ];
 
+
+
 const sexoOptions = [
   { value: "MASCULINO", label: "Masculino" },
   { value: "FEMININO", label: "Feminino" },
@@ -49,13 +51,15 @@ const escolaridadeOptions = [
   { value: "DOUTORADO", label: "Doutorado" },
 ];
 
-// Função para permitir apenas números
+// Função para permitir apenas números - CORRIGIDA
 function onlyNumbers(str) {
+  if (str === null || str === undefined) return "";
   return str.replace(/\D/g, "");
 }
 
-// Função para formatar telefone
+// Função para formatar telefone - CORRIGIDA
 function formatPhone(str) {
+  if (str === null || str === undefined) return "";
   const nums = onlyNumbers(str).slice(0, 11);
   if (nums.length === 0) return "";
   if (nums.length <= 2) return `(${nums}`;
@@ -63,8 +67,9 @@ function formatPhone(str) {
   return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
 }
 
-// Função para formatar CPF
+// Função para formatar CPF - CORRIGIDA
 function formatCPF(str) {
+  if (str === null || str === undefined) return "";
   const nums = onlyNumbers(str).slice(0, 11);
   if (nums.length === 0) return "";
   if (nums.length <= 3) return nums;
@@ -73,7 +78,7 @@ function formatCPF(str) {
   return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
 }
 
-// Função para calcular idade a partir de DD/MM/AAAA
+// Função para calcular idade a partir de DD/MM/AAAA - CORRIGIDA
 function calcularIdade(dataNascimento) {
   if (!dataNascimento || dataNascimento.length < 10) return "";
   
@@ -115,7 +120,7 @@ async function apiRequest(endpoint, options = {}) {
   }
 }
 
-// Função para converter dados do formulário para o formato da API
+// Função para converter dados do formulário para o formato da API - CORRIGIDA
 const convertToApiFormat = (formData) => {
   // Converter data do formato DD/MM/AAAA para AAAA-MM-DD
   const [day, month, year] = formData.dtNascimento.split('/');
@@ -142,7 +147,7 @@ const convertToApiFormat = (formData) => {
   return apiData;
 };
 
-// Função para converter dados da API para o formato do formulário
+// Função para converter dados da API para o formato do formulário - CORRIGIDA
 const convertFromApiFormat = (apiData) => {
   // Converter data do formato AAAA-MM-DD para DD/MM/AAAA
   const [year, month, day] = apiData.dataNascimento.split('-');
@@ -157,7 +162,7 @@ const convertFromApiFormat = (apiData) => {
     id: apiData.id,
     nome: apiData.nome,
     dtNascimento,
-    cpf: apiData.cpf,
+    cpf: apiData.cpf || "", // Garante que não seja null
     telefone1: formatPhone(apiData.telefone1),
     telefone2: formatPhone(apiData.telefone2 || ""),
     sexo: apiData.genero,
@@ -196,13 +201,19 @@ export default function Candidatos() {
     reservista: false,
   });
   const [validationErrors, setValidationErrors] = useState({});
+  const [pagination, setPagination] = useState({
+    pageIndex: 0,
+    pageSize: 10,
+  });
+  const [pageCount, setPageCount] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
 
   // Carregar candidatos da API
   useEffect(() => {
     fetchCandidatos();
-  }, []);
+  }, [pagination.pageIndex, pagination.pageSize]);
 
-  // Efeito para resetar reservista quando o sexo não for masculino
+  // Efeito para resetar reservista quando o sexo não para masculino
   useEffect(() => {
     if (form.sexo !== "MASCULINO") {
       setForm(prev => ({ ...prev, reservista: false }));
@@ -220,23 +231,28 @@ export default function Candidatos() {
     try {
       setLoading(true);
       setError(null);
-      const data = await apiRequest('/candidates/');
+      const { pageIndex, pageSize } = pagination;
+      const page = pageIndex + 1; // A API começa na página 1
+      const data = await apiRequest(`/candidates?limit=${pageSize}&page=${page}`);
       
-      // Verificar se a resposta é um array
-      if (Array.isArray(data)) {
-        setFuncionarios(data);
-      } else if (data.data && Array.isArray(data.data)) {
-        // Se a API retornar um objeto com propriedade data (para paginação)
+      // Verificar se a resposta tem a estrutura esperada
+      if (data && Array.isArray(data.data)) {
         setFuncionarios(data.data);
+        setTotalCount(data.count);
+        setPageCount(data.totalPages);
       } else {
         console.error('Resposta da API não é um array:', data);
         setError('Formato de dados inválido recebido da API');
         setFuncionarios([]);
+        setTotalCount(0);
+        setPageCount(0);
       }
     } catch (error) {
       console.error('Erro ao carregar candidatos:', error);
       setError('Erro ao carregar candidatos. Verifique a conexão com a API.');
       setFuncionarios([]);
+      setTotalCount(0);
+      setPageCount(0);
     } finally {
       setLoading(false);
     }
@@ -502,7 +518,7 @@ export default function Candidatos() {
         await apiRequest(`/candidates/${id}`, {
           method: 'DELETE',
         });
-        setFuncionarios((prev) => prev.filter((f) => f.id !== id));
+        await fetchCandidatos();
         closeModal();
       } catch (error) {
         console.error('Erro ao excluir candidato:', error);
@@ -584,7 +600,7 @@ export default function Candidatos() {
         />
       );
 
-  // Helper para renderizar campo de texto dengan botão de copiar na visualização
+  // Helper para renderizar campo de texto com botão de copiar na visualização
   const renderCopyableField = ({ label, value, id, copyValue }) => (
     <div className="w-full flex items-center gap-2">
       <div className="flex-1">
@@ -605,7 +621,7 @@ export default function Candidatos() {
     </div>
   );
 
-  // Preparar dados para a tabela
+  // Preparar dados para a tabela - CORRIGIDA
   const tableData = funcionarios.map(f => {
     const idade = f.dataNascimento ? 
       calcularIdade(f.dataNascimento.split('-').reverse().join('/')) : '';
@@ -613,7 +629,7 @@ export default function Candidatos() {
     return {
       ...f,
       idade,
-      cpfFormatado: formatCPF(f.cpf),
+      cpfFormatado: formatCPF(f.cpf || ""), // Garante que não seja null
       statusValue: f.status
     };
   });
@@ -677,6 +693,11 @@ export default function Candidatos() {
       size: 180
     },
   ];
+
+  // Função para manipular mudança de paginação
+  const handlePaginationChange = (updater) => {
+    setPagination(updater);
+  };
 
   return (
     <div className="bg-base-100 space-y-6">
@@ -1027,7 +1048,7 @@ export default function Candidatos() {
                     {getStatusBadge(form.status)}
                   </div>
                 </div>
-                {/* Reservista - só aparece se for masculino */}
+                {/* Reservista - só aparece se para masculino */}
                 {form.sexo === "MASCULINO" && (
                   <div className="form-control w-full">
                     <label className="label cursor-pointer">
@@ -1105,7 +1126,6 @@ export default function Candidatos() {
             <Tabela
               data={tableData}
               columns={columns}
-              className="compact-table"
               enableRowSelection={false}
               enableFilters={true}
               enablePagination={true}
@@ -1117,10 +1137,34 @@ export default function Candidatos() {
               initialState={{
                 density: 'compact'
               }}
+              // CORREÇÃO: Passar as props de paginação corretamente
+              manualPagination={true}
+              pagination={pagination}
+              onPaginationChange={handlePaginationChange}
+              pageCount={pageCount}
+              rowCount={totalCount}
             />
           </div>
         )}
       </div>
+
+      <style jsx>{`
+        :global(.rt-TableRow) {
+          background-color: transparent !important;
+        }
+        :global(.rt-TableRow:hover) {
+          background-color: hsl(var(--b2) / 0.5) !important;
+        }
+        :global(.rt-TableRootTable) {
+          font-size: 0.875rem;
+        }
+        :global(.rt-TableRow) {
+          height: 2.5rem;
+        }
+        :global(.rt-TableCell) {
+          padding: 0.5rem;
+        }
+      `}</style>
     </div>
   );
 }

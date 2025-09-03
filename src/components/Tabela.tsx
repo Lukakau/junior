@@ -11,6 +11,7 @@ import {
   ColumnOrderState,
   VisibilityState,
   FilterFn,
+  PaginationState,
 } from "@tanstack/react-table";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -22,7 +23,7 @@ import {
   FiChevronRight,
   FiChevronsLeft,
   FiChevronsRight,
-  FiDownload, // Novo ícone para exportação
+  FiDownload,
 } from "react-icons/fi";
 import { rankItem } from "@tanstack/match-sorter-utils";
 import { Workbook } from "exceljs";
@@ -31,18 +32,24 @@ import { saveAs } from "file-saver";
 interface TabelaProps<T> {
   data: T[];
   columns: ColumnDef<T>[];
-  pagination?: boolean;
-  globalFilter?: boolean;
-  columnFilters?: boolean;
-  columnVisibility?: boolean;
-  columnOrdering?: boolean;
+  enablePagination?: boolean;
+  enableGlobalFilter?: boolean;
+  enableColumnFilters?: boolean;
+  enableColumnVisibility?: boolean;
+  enableColumnOrdering?: boolean;
   className?: string;
   zebra?: boolean;
   initialSorting?: SortingState;
   storageKey?: string;
   initialHiddenColumns?: string[];
-  enableExport?: boolean; // Nova prop para habilitar exportação
-  exportFileName?: string; // Nome do arquivo de exportação
+  enableExport?: boolean;
+  exportFileName?: string;
+  // Novas props para paginação manual
+  manualPagination?: boolean;
+  pagination?: PaginationState;
+  onPaginationChange?: (pagination: PaginationState) => void;
+  pageCount?: number;
+  rowCount?: number;
 }
 
 const fuzzyFilter: FilterFn<any> = (row, columnId, value, addMeta) => {
@@ -54,18 +61,24 @@ const fuzzyFilter: FilterFn<any> = (row, columnId, value, addMeta) => {
 export default function Tabela<T>({
   data,
   columns,
-  pagination = true,
-  globalFilter: enableGlobalFilter = true,
-  columnFilters: enableColumnFilters = false,
-  columnVisibility: enableColumnVisibility = false,
-  columnOrdering: enableColumnOrdering = false,
+  enablePagination = true,
+  enableGlobalFilter = true,
+  enableColumnFilters = false,
+  enableColumnVisibility = false,
+  enableColumnOrdering = false,
   className = "",
   zebra = true,
   initialSorting = [],
   storageKey,
   initialHiddenColumns = [],
-  enableExport = true, // Default true
-  exportFileName = "Tabela", // Nome padrão do arquivo
+  enableExport = true,
+  exportFileName = "Tabela",
+  // Novas props para paginação manual
+  manualPagination = false,
+  pagination: externalPagination,
+  onPaginationChange,
+  pageCount = 0,
+  rowCount = 0,
 }: TabelaProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -73,7 +86,6 @@ export default function Tabela<T>({
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(
     columns.map((col) => (col as any).accessorKey || col.id!)
   );
-
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
     () => {
       if (storageKey && typeof window !== "undefined") {
@@ -91,7 +103,16 @@ export default function Tabela<T>({
     }
   );
 
-  // Referência para o botão de exportação
+  // Estado interno para paginação quando não for manual
+  const [internalPagination, setInternalPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 10,
+  });
+
+  // Determinar qual paginação usar
+  const paginationState = manualPagination ? (externalPagination ?? internalPagination) : internalPagination;
+  const setPagination = manualPagination ? (onPaginationChange ?? setInternalPagination) : setInternalPagination;
+
   const exportButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -110,6 +131,7 @@ export default function Tabela<T>({
       globalFilter,
       columnVisibility,
       columnOrder,
+      pagination: paginationState, // Use paginationState aqui
     },
     filterFns: {
       fuzzy: fuzzyFilter,
@@ -121,10 +143,14 @@ export default function Tabela<T>({
     onColumnOrderChange: setColumnOrder,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: pagination ? getPaginationRowModel() : undefined,
+    getPaginationRowModel: enablePagination && !manualPagination ? getPaginationRowModel() : undefined,
     getFilteredRowModel: getFilteredRowModel(),
     globalFilterFn: fuzzyFilter,
     enableSortingRemoval: false,
+    // Configurações para paginação manual
+    manualPagination,
+    pageCount: manualPagination ? pageCount : undefined,
+    onPaginationChange: setPagination,
   });
 
   useEffect(() => {
@@ -133,33 +159,25 @@ export default function Tabela<T>({
     }
   }, [initialSorting]);
 
-  // Função para exportar para Excel
   const exportToExcel = async () => {
     if (!exportButtonRef.current) return;
 
     try {
-      // Ativar estado de carregamento
       exportButtonRef.current.classList.add("loading");
 
       const workbook = new Workbook();
       const worksheet = workbook.addWorksheet("Dados");
 
-      // Obter colunas visíveis
-      // const visibleColumns = table.getAllLeafColumns()
-      //   .filter(column => column.getIsVisible());
       const allColumns = table.getAllLeafColumns();
 
-      // Preparar cabeçalhos
       const headers = allColumns.map((column) =>
         typeof column.columnDef.header === "string"
           ? column.columnDef.header
           : column.id
       );
 
-      // Adicionar cabeçalhos à planilha
       worksheet.addRow(headers);
 
-      // Preparar dados
       const data = table.getFilteredRowModel().rows.map((row) => {
         const rowData: any = {};
         allColumns.forEach((column) => {
@@ -168,13 +186,11 @@ export default function Tabela<T>({
         return rowData;
       });
 
-      // Adicionar dados à planilha
       data.forEach((row) => {
         const rowData = allColumns.map((col) => row[col.id]);
         worksheet.addRow(rowData);
       });
 
-      // Formatar cabeçalhos
       worksheet.getRow(1).eachCell((cell) => {
         cell.font = { bold: true };
         cell.fill = {
@@ -184,7 +200,6 @@ export default function Tabela<T>({
         };
       });
 
-      // Auto ajustar colunas
       worksheet.columns.forEach((column) => {
         if (!column.values) return;
         const maxLength = Math.max(
@@ -196,7 +211,6 @@ export default function Tabela<T>({
         column.width = Math.min(Math.max(maxLength + 2, 10), 50);
       });
 
-      // Gerar buffer e salvar
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -205,7 +219,6 @@ export default function Tabela<T>({
     } catch (error) {
       console.error("Erro ao exportar para Excel:", error);
     } finally {
-      // Desativar estado de carregamento
       if (exportButtonRef.current) {
         exportButtonRef.current.classList.remove("loading");
       }
@@ -214,7 +227,6 @@ export default function Tabela<T>({
 
   return (
     <div className={`flex flex-col gap-2 ${className}`}>
-      {/* Filtros e Controles */}
       <div className="flex flex-wrap gap-4 items-center justify-between">
         <span className="space-x-4">
           {enableColumnVisibility && (
@@ -247,7 +259,6 @@ export default function Tabela<T>({
             </div>
           )}
 
-          {/* Botão de Exportação */}
           {enableExport && (
             <button
               ref={exportButtonRef}
@@ -274,7 +285,6 @@ export default function Tabela<T>({
         )}
       </div>
 
-      {/* Tabela */}
       <div className="overflow-x-auto">
         <table className={`table table-fixed ${zebra ? "table-zebra" : ""}`}>
           <thead>
@@ -338,8 +348,7 @@ export default function Tabela<T>({
         </table>
       </div>
 
-      {/* Paginação */}
-      {pagination && (
+      {enablePagination && (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="join">
             <button
@@ -358,7 +367,7 @@ export default function Tabela<T>({
             </button>
             <button className="join-item btn pointer-events-none">
               Página {table.getState().pagination.pageIndex + 1} de{" "}
-              {table.getPageCount()}
+              {manualPagination ? pageCount : table.getPageCount()}
             </button>
             <button
               className="join-item btn"
