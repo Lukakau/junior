@@ -12,6 +12,9 @@ import {
 } from "react-icons/fi";
 import Select from "@/components/Select";
 import Input from "@/components/Input";
+import Tabela from "@/components/Tabela";
+import { FaEye, FaPencilAlt, FaTrashAlt } from "react-icons/fa";
+
 const API_BASE_URL = "http://172.32.1.74:3000";
 
 // Opções atualizadas para corresponder aos enums da API
@@ -118,7 +121,8 @@ const convertToApiFormat = (formData) => {
   const [day, month, year] = formData.dtNascimento.split('/');
   const dataNascimento = `${year}-${month}-${day}`;
   
-  return {
+  // Criar objeto base sem CPF
+  const apiData = {
     nome: formData.nome,
     telefone1: onlyNumbers(formData.telefone1),
     telefone2: onlyNumbers(formData.telefone2 || ""),
@@ -126,9 +130,16 @@ const convertToApiFormat = (formData) => {
     genero: formData.sexo,
     reservista: formData.reservista || false,
     escolaridade: escolaridadeOptions.find(opt => opt.value === formData.escolaridade)?.label || "",
-    cpf: onlyNumbers(formData.cpf) || null, // CPF não é mais obrigatório
     status: formData.status
   };
+
+  // Adicionar CPF apenas se preenchido corretamente
+  const cpfNumbers = onlyNumbers(formData.cpf);
+  if (cpfNumbers && cpfNumbers.length === 11) {
+    apiData.cpf = cpfNumbers;
+  }
+
+  return apiData;
 };
 
 // Função para converter dados da API para o formato do formulário
@@ -413,7 +424,12 @@ export default function Candidatos() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+    // Validação de campos obrigatórios
+    const cpfNumbers = onlyNumbers(form.cpf);
+    if (cpfNumbers && cpfNumbers.length !== 11) {
+      alert("CPF inválido.");
+      return;
+    }
     // Validação de telefone (CPF não é mais obrigatório)
     if (onlyNumbers(form.telefone1).length < 10) {
       alert("Telefone deve ter DDD e número válido.");
@@ -568,7 +584,7 @@ export default function Candidatos() {
         />
       );
 
-  // Helper para renderizar campo de texto com botão de copiar na visualização
+  // Helper para renderizar campo de texto dengan botão de copiar na visualização
   const renderCopyableField = ({ label, value, id, copyValue }) => (
     <div className="w-full flex items-center gap-2">
       <div className="flex-1">
@@ -589,6 +605,79 @@ export default function Candidatos() {
     </div>
   );
 
+  // Preparar dados para a tabela
+  const tableData = funcionarios.map(f => {
+    const idade = f.dataNascimento ? 
+      calcularIdade(f.dataNascimento.split('-').reverse().join('/')) : '';
+    
+    return {
+      ...f,
+      idade,
+      cpfFormatado: formatCPF(f.cpf),
+      statusValue: f.status
+    };
+  });
+
+  // Definir colunas para a tabela
+  const columns = [
+    { accessorKey: "nome", header: "Nome", size: 200 },
+    { accessorKey: "idade", header: "Idade", size: 80 },
+    { accessorKey: "cpfFormatado", header: "CPF", size: 140 },
+    { 
+      accessorKey: "statusValue", 
+      header: "Status", 
+      cell: (info) => getStatusBadge(info.getValue()),
+      size: 180
+    },
+    {
+      accessorKey: "actions",
+      header: "Ações",
+      cell: (info) => {
+        const candidato = info.row.original;
+        return (
+          <span className="flex gap-1">
+            <button
+              className="btn btn-ghost btn-xs tooltip"
+              data-tip="Visualizar"
+              onClick={() => openViewModal(candidato)}
+            >
+              <FaEye size={14} />
+            </button>
+            <button
+              className="btn btn-ghost btn-xs tooltip"
+              data-tip="Editar"
+              onClick={() => openModal(candidato)}
+            >
+              <FaPencilAlt size={14} />
+            </button>
+            <button
+              className="btn btn-ghost btn-xs tooltip"
+              data-tip="Alterar Status"
+              onClick={() => openStatusModal(candidato)}
+            >
+              <FiCalendar size={14} />
+            </button>
+            <button
+              className="btn btn-ghost btn-xs tooltip"
+              data-tip="Mostrar Histórico"
+              onClick={() => fetchCandidateHistory(candidato.id)}
+            >
+              <FiList size={14} />
+            </button>
+            <button
+              className="btn btn-ghost btn-xs text-error tooltip"
+              data-tip="Excluir"
+              onClick={() => handleDelete(candidato.id)}
+            >
+              <FaTrashAlt size={14} />
+            </button>
+          </span>
+        );
+      },
+      size: 180
+    },
+  ];
+
   return (
     <div className="bg-base-100 space-y-6">
       <div className="flex justify-between items-center">
@@ -596,10 +685,10 @@ export default function Candidatos() {
           Cadastro de Candidatos
         </h1>
         <button
-          className="btn btn-primary"
+          className="btn btn-primary btn-sm"
           onClick={() => openModal()}
         >
-          <FiPlus /> Novo Candidato
+          <FiPlus size={16} /> Novo Candidato
         </button>
       </div>
 
@@ -624,7 +713,7 @@ export default function Candidatos() {
             )}
           </div>
           <div className="modal-action">
-            <button className="btn" onClick={() => document.getElementById('modal_historico').close()}>
+            <button className="btn btn-sm" onClick={() => document.getElementById('modal_historico').close()}>
               Fechar
             </button>
           </div>
@@ -677,13 +766,13 @@ export default function Candidatos() {
           
           <div className="modal-action">
             <button 
-              className="btn btn-primary" 
+              className="btn btn-primary btn-sm" 
               onClick={handleStatusUpdate}
               disabled={!newStatus || (newStatus !== "INTERVIEW_SCHEDULED" && !observacao.trim())}
             >
               Confirmar
             </button>
-            <button className="btn" onClick={closeStatusModal}>
+            <button className="btn btn-sm" onClick={closeStatusModal}>
               Cancelar
             </button>
           </div>
@@ -724,14 +813,14 @@ export default function Candidatos() {
           
           <div className="modal-action">
             <button
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
               onClick={agendarEntrevista}
               disabled={!entrevistaSelecionada}
             >
               Confirmar Agendamento
             </button>
             <button
-              className="btn"
+              className="btn btn-sm"
               onClick={() => {
                 setEntrevistasModalOpen(false);
                 document.getElementById("modal_entrevistas").close();
@@ -871,7 +960,9 @@ export default function Candidatos() {
                   })}
                 </div>
                 <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">CPF (Opcional)</label>
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">
+                    CPF (Opcional)
+                  </label>
                   {renderInput({
                     id: "cpf",
                     label: undefined,
@@ -945,7 +1036,7 @@ export default function Candidatos() {
                         type="checkbox"
                         checked={form.reservista}
                         onChange={(e) => handleChange("reservista", e.target.checked)}
-                        className="checkbox"
+                        className="checkbox checkbox-sm"
                         disabled={!!viewId}
                       />
                     </label>
@@ -970,22 +1061,22 @@ export default function Candidatos() {
           </div>
           <div className="modal-action">
             {!viewId && (
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary btn-sm">
                 Salvar
               </button>
             )}
             {viewId && (
               <button
                 type="button"
-                className="btn bg-red-100 text-red-700 border-none hover:bg-red-200"
+                className="btn btn-sm bg-red-100 text-red-700 border-none hover:bg-red-200"
                 onClick={() => handleDelete(form.id)}
                 tabIndex={0}
                 title="Excluir"
               >
-                <FiTrash2 />
+                <FiTrash2 size={16} />
               </button>
             )}
-            <button type="button" className="btn" onClick={closeModal}>
+            <button type="button" className="btn btn-sm" onClick={closeModal}>
               {viewId ? "Fechar" : "Cancelar"}
             </button>
           </div>
@@ -1010,79 +1101,23 @@ export default function Candidatos() {
         ) : funcionarios.length === 0 ? (
           <div className="text-base-content/60">Nenhum candidato cadastrado.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="table w-full ">
-              <thead>
-                <tr>
-                  <th>Nome</th>
-                  <th>Idade</th>
-                  <th>CPF</th>
-                  <th>Status</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {funcionarios.map((f) => {
-                  // Converter data de nascimento para idade
-                  const idade = f.dataNascimento ? 
-                    calcularIdade(f.dataNascimento.split('-').reverse().join('/')) : '';
-                  
-                  return (
-                    <tr
-                      key={f.id}
-                      className="hover:bg-base-200 cursor-pointer"
-                      onClick={() => openViewModal(f)}
-                    >
-                      <td>{f.nome}</td>
-                      <td>{idade}</td>
-                      <td>{formatCPF(f.cpf)}</td>
-                      <td>
-                        {getStatusBadge(f.status)}
-                      </td>
-                      <td>
-                        <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            className="btn btn-ghost btn-xs"
-                            onClick={() => openModal(f)}
-                            title="Editar"
-                          >
-                            <FiEdit />
-                          </button>
-                          <button
-                            className="btn btn-ghost btn-xs"
-                            onClick={() => openViewModal(f)}
-                            title="Visualizar"
-                          >
-                            <FiEye />
-                          </button>
-                          <button
-                            className="btn btn-ghost btn-xs"
-                            onClick={() => openStatusModal(f)}
-                            title="Alterar Status"
-                          >
-                            <FiCalendar />
-                          </button>
-                          <button
-                            className="btn btn-ghost btn-xs"
-                            onClick={() => fetchCandidateHistory(f.id)}
-                            title="Mostrar Histórico"
-                          >
-                            <FiList />
-                          </button>
-                          <button
-                            className="btn btn-xs bg-red-100 text-red-700 border-none hover:bg-red-200"
-                            onClick={() => handleDelete(f.id)}
-                            title="Excluir"
-                          >
-                            <FiTrash2 />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="bg-base-100 rounded-lg shadow">
+            <Tabela
+              data={tableData}
+              columns={columns}
+              className="compact-table"
+              enableRowSelection={false}
+              enableFilters={true}
+              enablePagination={true}
+              enableSorting={true}
+              enableColumnFilters={false}
+              enableGlobalFilter={true}
+              showColumnFilters={false}
+              showToolbar={true}
+              initialState={{
+                density: 'compact'
+              }}
+            />
           </div>
         )}
       </div>

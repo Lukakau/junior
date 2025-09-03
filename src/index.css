@@ -126,7 +126,15 @@ aside .simplebar-scrollbar::before {
   line-height: var(--text-base--line-height);
 }
 /*  */
-
+.compact-table :global(.rt-TableRootTable) {
+    font-size: 0.875rem;
+  }
+  .compact-table :global(.rt-TableRow) {
+    height: 2.5rem;
+  }
+  .compact-table :global(.rt-TableCell) {
+    padding: 0.5rem;
+  }
 /* Faz com que o validador não ocupe espaço enquanto estiver oculto */
 .validator {
   &:user-invalid,
@@ -137,6 +145,7 @@ aside .simplebar-scrollbar::before {
     }
   }
 }
+
 .validator-hint {
   height: 0px;
 }
