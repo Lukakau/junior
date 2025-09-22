@@ -31,8 +31,6 @@ const statusOptions = [
   { value: "DATABASE", label: "Banco de Talentos", color: "info" },
 ];
 
-
-
 const sexoOptions = [
   { value: "MASCULINO", label: "Masculino" },
   { value: "FEMININO", label: "Feminino" },
@@ -144,6 +142,11 @@ const convertToApiFormat = (formData) => {
     apiData.cpf = cpfNumbers;
   }
 
+  // Adicionar observação apenas se existir e não estiver vazia
+  if (formData.observacao && formData.observacao.trim() !== "") {
+    apiData.observacao = formData.observacao;
+  }
+
   return apiData;
 };
 
@@ -169,6 +172,7 @@ const convertFromApiFormat = (apiData) => {
     escolaridade: escolaridadeValue,
     status: apiData.status,
     reservista: apiData.reservista || false,
+    observacao: apiData.observacao || "", // Garante que observacao seja uma string
     observacoes: apiData.observacoes || []
   };
 };
@@ -198,7 +202,8 @@ export default function Candidatos() {
     sexo: "",
     escolaridade: "",
     status: statusOptions[0].value,
-    reservista: false,
+    reservista: null, // Alterado para null para forçar a seleção
+    observacao: "",
   });
   const [validationErrors, setValidationErrors] = useState({});
   const [pagination, setPagination] = useState({
@@ -213,10 +218,13 @@ export default function Candidatos() {
     fetchCandidatos();
   }, [pagination.pageIndex, pagination.pageSize]);
 
-  // Efeito para resetar reservista quando o sexo não para masculino
+  // Efeito para resetar reservista quando o sexo não for masculino
   useEffect(() => {
     if (form.sexo !== "MASCULINO") {
       setForm(prev => ({ ...prev, reservista: false }));
+    } else if (form.reservista === false) {
+      // Se for masculino mas ainda não foi definido, manter como null
+      setForm(prev => ({ ...prev, reservista: null }));
     }
   }, [form.sexo]);
 
@@ -390,7 +398,8 @@ export default function Candidatos() {
         sexo: "",
         escolaridade: "",
         status: statusOptions[0].value,
-        reservista: false,
+        reservista: null, // Alterado para null para forçar a seleção
+        observacao: "",
       });
       setEditId(null);
       setViewId(null);
@@ -440,26 +449,30 @@ export default function Candidatos() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    // Validação do reservista para sexo masculino
+    const errors = {};
+    if (form.sexo === "MASCULINO" && form.reservista === null) {
+      errors.reservista = "Por favor, informe se possui reservista.";
+    }
+    
     // Validação de campos obrigatórios
     const cpfNumbers = onlyNumbers(form.cpf);
     if (cpfNumbers && cpfNumbers.length !== 11) {
-      alert("CPF inválido.");
-      return;
+      errors.cpf = "CPF inválido.";
     }
+    
     // Validação de telefone (CPF não é mais obrigatório)
     if (onlyNumbers(form.telefone1).length < 10) {
-      alert("Telefone deve ter DDD e número válido.");
-      return;
+      errors.telefone1 = "Telefone deve ter DDD e número válido.";
     }
+    
     if (!/^\d{2}\/\d{2}\/\d{4}$/.test(form.dtNascimento)) {
-      alert("Data de nascimento deve estar no formato DD/MM/AAAA.");
-      return;
+      errors.dtNascimento = "Data de nascimento deve estar no formato DD/MM/AAAA.";
     }
     
     // Verificar duplicatas antes de enviar
-    const errors = {};
     const cleanPhone = onlyNumbers(form.telefone1);
-    
     if (isPhoneDuplicate(cleanPhone, editId)) {
       errors.telefone1 = "Já existe um candidato cadastrado com este telefone principal.";
     }
@@ -538,19 +551,22 @@ export default function Candidatos() {
   };
 
   // Impede fechar ao clicar fora apenas na edição/criação
-  useEffect(() => {
-    const modal = document.getElementById("modal_funcionario");
-    if (!modal) return;
-    const prevent = (e) => e.preventDefault();
-    if (!viewId) {
-      modal.addEventListener("cancel", prevent);
-    } else {
-      modal.removeEventListener("cancel", prevent);
-    };
-    return () => {
-      modal.removeEventListener("cancel", prevent);
-    };
-  }, [viewId, modalOpen]);
+    useEffect(() => {
+      const modal = document.getElementById("modal_funcionario");
+      if (!modal) return;
+      
+      const handleCancel = (e) => {
+        if (!viewId) {
+          e.preventDefault();
+        }
+      };
+      
+      modal.addEventListener("cancel", handleCancel);
+      
+      return () => {
+        modal.removeEventListener("cancel", handleCancel);
+      };
+    }, [viewId, modalOpen]);
 
   // Campos readonly para visualização
   const renderInput = (props) =>
@@ -937,7 +953,7 @@ export default function Candidatos() {
                       Reservista
                     </label>
                     <div className="min-h-[2.5rem] flex items-center">
-                      {form.reservista ? "Sim" : "Não"}
+                      {form.reservista === true ? "Sim" : form.reservista === false ? "Não" : "Não informado"}
                     </div>
                   </div>
                 )}
@@ -1028,6 +1044,38 @@ export default function Candidatos() {
                     required: true,
                   })}
                 </div>
+                
+                {/* Reservista - só aparece se for masculino */}
+                {/* Reservista - só aparece se for masculino */}
+                {form.sexo === "MASCULINO" && (
+                  <div className="w-full flex items-center flex-col">
+                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
+                      Reservista <span className="text-error">*</span>
+                    </label>
+                    <div className="flex gap-2 justify-center"> {/* Adicionei justify-center aqui */}
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${form.reservista === true ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => handleChange("reservista", true)}
+                      >
+                        Sim
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${form.reservista === false ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => handleChange("reservista", false)}
+                      >
+                        Não
+                      </button>
+                    </div>
+                    {validationErrors.reservista && (
+                      <div className="text-error text-xs mt-1 text-center"> {/* Adicionei text-center aqui */}
+                        {validationErrors.reservista}
+                      </div>
+                    )}
+                  </div>
+                )}
+                
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Escolaridade</label>
                   {renderSelect({
@@ -1048,19 +1096,24 @@ export default function Candidatos() {
                     {getStatusBadge(form.status)}
                   </div>
                 </div>
-                {/* Reservista - só aparece se para masculino */}
-                {form.sexo === "MASCULINO" && (
-                  <div className="form-control w-full">
-                    <label className="label cursor-pointer">
-                      <span className="label-text">Reservista</span>
-                      <input
-                        type="checkbox"
-                        checked={form.reservista}
-                        onChange={(e) => handleChange("reservista", e.target.checked)}
-                        className="checkbox checkbox-sm"
-                        disabled={!!viewId}
-                      />
+                {/* Campo de observação para status que exigem observação */}
+                {(form.status === "INTERVIEW_SCHEDULED" || form.status === "DECLINED" || 
+                  form.status === "DECLASSIFIED_FOREVER" || form.status === "NO_PHONE" || 
+                  form.status === "DOCUMENTATION" || form.status === "HIRED" || 
+                  form.status === "DECLASSIFIED_TEMP" || form.status === "DATABASE") && (
+                  <div className="w-full">
+                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
+                      Observação <span className="text-error">*</span>
                     </label>
+                    {renderInput({
+                      label: undefined,
+                      placeholder: "Digite uma observação...",
+                      value: form.observacao,
+                      onChange: (e) => handleChange("observacao", e.target.value),
+                      required: true,
+                      maxLength: 500,
+                      autoComplete: "nope"
+                    })}
                   </div>
                 )}
                 {/* Telefone 2 */}
@@ -1147,24 +1200,6 @@ export default function Candidatos() {
           </div>
         )}
       </div>
-
-      <style jsx>{`
-        :global(.rt-TableRow) {
-          background-color: transparent !important;
-        }
-        :global(.rt-TableRow:hover) {
-          background-color: hsl(var(--b2) / 0.5) !important;
-        }
-        :global(.rt-TableRootTable) {
-          font-size: 0.875rem;
-        }
-        :global(.rt-TableRow) {
-          height: 2.5rem;
-        }
-        :global(.rt-TableCell) {
-          padding: 0.5rem;
-        }
-      `}</style>
     </div>
   );
 }
