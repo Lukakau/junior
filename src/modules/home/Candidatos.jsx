@@ -17,7 +17,6 @@ import { FaEye, FaPencilAlt, FaTrashAlt } from "react-icons/fa";
 
 const API_BASE_URL = "http://172.32.1.74:3000";
 
-// Opções atualizadas para corresponder aos enums da API
 const statusOptions = [
   { value: "NEW", label: "Novo Candidato", color: "primary" },
   { value: "INTERVIEW_SCHEDULED", label: "Entrevista Agendada", color: "success" },
@@ -49,13 +48,13 @@ const escolaridadeOptions = [
   { value: "DOUTORADO", label: "Doutorado" },
 ];
 
-// Função para permitir apenas números - CORRIGIDA
+// Função para permitir apenas números
 function onlyNumbers(str) {
   if (str === null || str === undefined) return "";
   return str.replace(/\D/g, "");
 }
 
-// Função para formatar telefone - CORRIGIDA
+// Função para formatar telefone 
 function formatPhone(str) {
   if (str === null || str === undefined) return "";
   const nums = onlyNumbers(str).slice(0, 11);
@@ -65,7 +64,39 @@ function formatPhone(str) {
   return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
 }
 
-// Função para formatar CPF - CORRIGIDA
+// Função para validar a idade
+const validarIdade = (dataNascimento) => {
+  if (!dataNascimento || dataNascimento.length < 10) return { valida: false, erro: "" };
+  
+  const [dia, mes, ano] = dataNascimento.split('/').map(Number);
+  const hoje = new Date();
+  const dataNasc = new Date(ano, mes - 1, dia);
+  
+  // Verifica se a data é válida
+  if (isNaN(dataNasc.getTime())) {
+    return { valida: false, erro: "Data de nascimento inválida." };
+  }
+  
+  let idade = hoje.getFullYear() - dataNasc.getFullYear();
+  const mesAtual = hoje.getMonth();
+  const diaAtual = hoje.getDate();
+  
+  if (mesAtual < mes - 1 || (mesAtual === mes - 1 && diaAtual < dia)) {
+    idade--;
+  }
+  
+  if (idade < 0) {
+    return { valida: false, erro: "Data de nascimento não pode ser no futuro." };
+  }
+  
+  if (idade > 100) {
+    return { valida: false, erro: "Idade não pode ser superior a 100 anos." };
+  }
+  
+  return { valida: true, erro: "" };
+};
+
+// Função para formatar CPF 
 function formatCPF(str) {
   if (str === null || str === undefined) return "";
   const nums = onlyNumbers(str).slice(0, 11);
@@ -76,7 +107,7 @@ function formatCPF(str) {
   return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
 }
 
-// Função para calcular idade a partir de DD/MM/AAAA - CORRIGIDA
+// Função para calcular idade a partir de DD/MM/AAAA
 function calcularIdade(dataNascimento) {
   if (!dataNascimento || dataNascimento.length < 10) return "";
   
@@ -118,9 +149,8 @@ async function apiRequest(endpoint, options = {}) {
   }
 }
 
-// Função para converter dados do formulário para o formato da API - CORRIGIDA
+// Função para converter dados do formulário para o formato da API 
 const convertToApiFormat = (formData) => {
-  // Converter data do formato DD/MM/AAAA para AAAA-MM-DD
   const [day, month, year] = formData.dtNascimento.split('/');
   const dataNascimento = `${year}-${month}-${day}`;
   
@@ -136,13 +166,13 @@ const convertToApiFormat = (formData) => {
     status: formData.status
   };
 
-  // Adicionar CPF apenas se preenchido corretamente
+  // Formatar CPF
+
   const cpfNumbers = onlyNumbers(formData.cpf);
   if (cpfNumbers && cpfNumbers.length === 11) {
     apiData.cpf = cpfNumbers;
   }
 
-  // Adicionar observação apenas se existir e não estiver vazia
   if (formData.observacao && formData.observacao.trim() !== "") {
     apiData.observacao = formData.observacao;
   }
@@ -150,13 +180,11 @@ const convertToApiFormat = (formData) => {
   return apiData;
 };
 
-// Função para converter dados da API para o formato do formulário - CORRIGIDA
+// Função para converter dados da API para o formato do formulário 
 const convertFromApiFormat = (apiData) => {
-  // Converter data do formato AAAA-MM-DD para DD/MM/AAAA
   const [year, month, day] = apiData.dataNascimento.split('-');
   const dtNascimento = `${day}/${month}/${year}`;
   
-  // Encontrar o valor correspondente na escolaridadeOptions
   const escolaridadeValue = escolaridadeOptions.find(
     opt => opt.label === apiData.escolaridade
   )?.value || "";
@@ -165,14 +193,14 @@ const convertFromApiFormat = (apiData) => {
     id: apiData.id,
     nome: apiData.nome,
     dtNascimento,
-    cpf: apiData.cpf || "", // Garante que não seja null
+    cpf: apiData.cpf || "",
     telefone1: formatPhone(apiData.telefone1),
     telefone2: formatPhone(apiData.telefone2 || ""),
     sexo: apiData.genero,
     escolaridade: escolaridadeValue,
     status: apiData.status,
     reservista: apiData.reservista || false,
-    observacao: apiData.observacao || "", // Garante que observacao seja uma string
+    observacao: apiData.observacao || "",
     observacoes: apiData.observacoes || []
   };
 };
@@ -202,7 +230,7 @@ export default function Candidatos() {
     sexo: "",
     escolaridade: "",
     status: statusOptions[0].value,
-    reservista: null, // Alterado para null para forçar a seleção
+    reservista: null,
     observacao: "",
   });
   const [validationErrors, setValidationErrors] = useState({});
@@ -213,22 +241,18 @@ export default function Candidatos() {
   const [pageCount, setPageCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
 
-  // Carregar candidatos da API
   useEffect(() => {
     fetchCandidatos();
   }, [pagination.pageIndex, pagination.pageSize]);
 
-  // Efeito para resetar reservista quando o sexo não for masculino
   useEffect(() => {
     if (form.sexo !== "MASCULINO") {
       setForm(prev => ({ ...prev, reservista: false }));
     } else if (form.reservista === false) {
-      // Se for masculino mas ainda não foi definido, manter como null
       setForm(prev => ({ ...prev, reservista: null }));
     }
   }, [form.sexo]);
 
-  // Limpar erros de validação quando o modal é fechado ou aberto
   useEffect(() => {
     if (!modalOpen) {
       setValidationErrors({});
@@ -240,10 +264,8 @@ export default function Candidatos() {
       setLoading(true);
       setError(null);
       const { pageIndex, pageSize } = pagination;
-      const page = pageIndex + 1; // A API começa na página 1
+      const page = pageIndex + 1;
       const data = await apiRequest(`/candidates?limit=${pageSize}&page=${page}`);
-      
-      // Verificar se a resposta tem a estrutura esperada
       if (data && Array.isArray(data.data)) {
         setFuncionarios(data.data);
         setTotalCount(data.count);
@@ -266,7 +288,6 @@ export default function Candidatos() {
     }
   };
 
-  // Função para verificar se já existe um telefone cadastrado
   const isPhoneDuplicate = (phone, currentId = null) => {
     const cleanPhone = onlyNumbers(phone);
     return funcionarios.some(
@@ -274,7 +295,6 @@ export default function Candidatos() {
     );
   };
 
-  // Função para buscar o histórico do candidato
   const fetchCandidateHistory = async (candidateId) => {
     try {
       const history = await apiRequest(`/candidates/${candidateId}/history`);
@@ -287,12 +307,9 @@ export default function Candidatos() {
     }
   };
 
-  // Função para abrir a modal de entrevistas
   const abrirModalEntrevistas = async (candidato) => {
     setSelectedCandidate(candidato);
-    
     try {
-      // Buscar entrevistas disponíveis
       const response = await fetch(`${API_BASE_URL}/interviews?page=1&limit=10`);
       if (response.ok) {
         const data = await response.json();
@@ -301,22 +318,16 @@ export default function Candidatos() {
     } catch (error) {
       console.error('Erro ao carregar entrevistas:', error);
     }
-    
     setEntrevistasModalOpen(true);
     document.getElementById("modal_entrevistas").showModal();
   };
-
-  // Função para agendar candidato em entrevista
   const agendarEntrevista = async () => {
     if (!selectedCandidate || !entrevistaSelecionada) return;
     
     try {
-      // Relacionar o candidato à entrevista
       const response = await apiRequest(`/interviews/${entrevistaSelecionada.id}/schedule-candidate/${selectedCandidate.id}`, {
         method: 'PATCH',
-      });
-      
-      // Atualizar status do candidato para INTERVIEW_SCHEDULED
+      });      
       await apiRequest(`/candidates/${selectedCandidate.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -324,7 +335,6 @@ export default function Candidatos() {
           observacao: `Agendado para entrevista em ${entrevistaSelecionada.data_hora}`
         }),
       });
-      
       await fetchCandidatos();
       setEntrevistasModalOpen(false);
       setEntrevistaSelecionada(null);
@@ -335,7 +345,6 @@ export default function Candidatos() {
     }
   };
 
-  // Abrir modal para alterar status
   const openStatusModal = (candidate) => {
     setSelectedCandidate(candidate);
     setNewStatus(candidate.status);
@@ -344,7 +353,6 @@ export default function Candidatos() {
     document.getElementById("modal_status").showModal();
   };
 
-  // Fechar modal de status
   const closeStatusModal = () => {
     setStatusModalOpen(false);
     setSelectedCandidate(null);
@@ -353,11 +361,8 @@ export default function Candidatos() {
     document.getElementById("modal_status").close();
   };
 
-  // Atualizar status do candidato
   const handleStatusUpdate = async () => {
     if (!selectedCandidate || !newStatus) return;
-    
-    // Se for INTERVIEW_SCHEDULED, abrir modal de entrevistas
     if (newStatus === "INTERVIEW_SCHEDULED") {
       closeStatusModal();
       abrirModalEntrevistas(selectedCandidate);
@@ -372,8 +377,7 @@ export default function Candidatos() {
           observacao: observacao
         }),
       });
-      
-      // Atualizar a lista de candidatos
+  
       await fetchCandidatos();
       closeStatusModal();
     } catch (error) {
@@ -382,7 +386,6 @@ export default function Candidatos() {
     }
   };
 
-  // Limpa o form ao abrir a modal
   const openModal = (func = null) => {
     if (func) {
       setForm(convertFromApiFormat(func));
@@ -398,7 +401,7 @@ export default function Candidatos() {
         sexo: "",
         escolaridade: "",
         status: statusOptions[0].value,
-        reservista: null, // Alterado para null para forçar a seleção
+        reservista: null,
         observacao: "",
       });
       setEditId(null);
@@ -411,7 +414,6 @@ export default function Candidatos() {
     document.getElementById("modal_funcionario").showModal();
   };
 
-  // Abre modal somente visualização
   const openViewModal = (func) => {
     setForm(convertFromApiFormat(func));
     setEditId(null);
@@ -429,13 +431,11 @@ export default function Candidatos() {
   };
 
   const handleChange = (field, value) => {
-    // Limites de caracteres
     if (field === "nome" && value.length > 60) return;
     if (field === "cpf") value = onlyNumbers(value).slice(0, 11);
     if (field === "telefone1") value = formatPhone(value);
     if (field === "telefone2") value = formatPhone(value);
     
-    // Limpar erro de validação do campo quando o usuário começar a editar
     if (validationErrors[field]) {
       setValidationErrors(prev => {
         const newErrors = { ...prev };
@@ -450,25 +450,27 @@ export default function Candidatos() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    // Validação do reservista para sexo masculino
     const errors = {};
+    
+    // Validação de idade
+    const validacaoIdade = validarIdade(form.dtNascimento);
+    if (!validacaoIdade.valida) {
+      errors.dtNascimento = validacaoIdade.erro;
+    } else if (!/^\d{2}\/\d{2}\/\d{4}$/.test(form.dtNascimento)) {
+      errors.dtNascimento = "Data de nascimento deve estar no formato DD/MM/AAAA.";
+    }
+    
     if (form.sexo === "MASCULINO" && form.reservista === null) {
       errors.reservista = "Por favor, informe se possui reservista.";
     }
-    
-    // Validação de campos obrigatórios
+
     const cpfNumbers = onlyNumbers(form.cpf);
     if (cpfNumbers && cpfNumbers.length !== 11) {
       errors.cpf = "CPF inválido.";
     }
-    
-    // Validação de telefone (CPF não é mais obrigatório)
+
     if (onlyNumbers(form.telefone1).length < 10) {
       errors.telefone1 = "Telefone deve ter DDD e número válido.";
-    }
-    
-    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(form.dtNascimento)) {
-      errors.dtNascimento = "Data de nascimento deve estar no formato DD/MM/AAAA.";
     }
     
     // Verificar duplicatas antes de enviar
@@ -480,7 +482,6 @@ export default function Candidatos() {
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
       
-      // Rolar para o primeiro campo avecado
       const firstErrorField = Object.keys(errors)[0];
       setTimeout(() => {
         document.getElementById(firstErrorField)?.focus();
@@ -493,26 +494,22 @@ export default function Candidatos() {
       const apiData = convertToApiFormat(form);
       
       if (editId) {
-        // Atualizar candidato existente
         await apiRequest(`/candidates/${editId}`, {
           method: 'PATCH',
           body: JSON.stringify(apiData),
         });
       } else {
-        // Criar novo candidato
         await apiRequest('/candidates/', {
           method: 'POST',
           body: JSON.stringify(apiData),
         });
       }
-      
-      // Recarregar a lista de candidatos
+
       await fetchCandidatos();
       closeModal();
     } catch (error) {
       console.error('Erro ao salvar candidato:', error);
       
-      // Verificar se o erro é de duplicata (mesmo após a validação frontend)
       if (error.message.includes("telefone") || error.message.includes("phone")) {
         setValidationErrors({ telefone1: "Telefone principal já cadastrado no sistema." });
         setTimeout(() => {
@@ -524,7 +521,7 @@ export default function Candidatos() {
     }
   };
 
-  // Excluir funcionário
+
   const handleDelete = async (id) => {
     if (window.confirm("Tem certeza que deseja excluir este candidato?")) {
       try {
@@ -540,7 +537,6 @@ export default function Candidatos() {
     }
   };
 
-  // Helper para cor do status
   const getStatusBadge = (status) => {
     const opt = statusOptions.find((s) => s.value === status);
     return (
@@ -550,7 +546,6 @@ export default function Candidatos() {
     );
   };
 
-  // Impede fechar ao clicar fora apenas na edição/criação
     useEffect(() => {
       const modal = document.getElementById("modal_funcionario");
       if (!modal) return;
@@ -569,6 +564,7 @@ export default function Candidatos() {
     }, [viewId, modalOpen]);
 
   // Campos readonly para visualização
+
   const renderInput = (props) =>
     viewId
       ? (
@@ -581,7 +577,6 @@ export default function Candidatos() {
         />
       )
       : <Input {...props} autoFocus={false} />;
-
   const renderSelect = (props) =>
     viewId
       ? (
@@ -616,7 +611,6 @@ export default function Candidatos() {
         />
       );
 
-  // Helper para renderizar campo de texto com botão de copiar na visualização
   const renderCopyableField = ({ label, value, id, copyValue }) => (
     <div className="w-full flex items-center gap-2">
       <div className="flex-1">
@@ -636,8 +630,6 @@ export default function Candidatos() {
       </div>
     </div>
   );
-
-  // Preparar dados para a tabela - CORRIGIDA
   const tableData = funcionarios.map(f => {
     const idade = f.dataNascimento ? 
       calcularIdade(f.dataNascimento.split('-').reverse().join('/')) : '';
@@ -645,12 +637,11 @@ export default function Candidatos() {
     return {
       ...f,
       idade,
-      cpfFormatado: formatCPF(f.cpf || ""), // Garante que não seja null
+      cpfFormatado: formatCPF(f.cpf || ""),
       statusValue: f.status
     };
   });
 
-  // Definir colunas para a tabela
   const columns = [
     { accessorKey: "nome", header: "Nome", size: 200 },
     { accessorKey: "idade", header: "Idade", size: 80 },
@@ -709,8 +700,6 @@ export default function Candidatos() {
       size: 180
     },
   ];
-
-  // Função para manipular mudança de paginação
   const handlePaginationChange = (updater) => {
     setPagination(updater);
   };
@@ -946,7 +935,6 @@ export default function Candidatos() {
                     </div>
                   </div>
                 )}
-                {/* Reservista - só aparece se for masculino */}
                 {form.sexo === "MASCULINO" && (
                   <div className="w-full">
                     <label className="block text-xs text-base-content/70 font-semibold mb-1">
@@ -957,7 +945,6 @@ export default function Candidatos() {
                     </div>
                   </div>
                 )}
-                {/* Telefone 2 com copiar, se existir */}
                 {form.telefone2 &&
                   renderCopyableField({ label: "Telefone 2", value: form.telefone2 })}
               </>
@@ -977,25 +964,61 @@ export default function Candidatos() {
                   })}
                 </div>
                 <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Data de Nascimento</label>
-                  {renderInput({
-                    label: undefined,
-                    type: "text",
-                    placeholder: "DD/MM/AAAA",
-                    value: form.dtNascimento,
-                    onChange: (e) => {
-                      let v = e.target.value.replace(/\D/g, "").slice(0, 8);
-                      // Formata para DD/MM/AAAA
-                      if (v.length > 4) v = v.replace(/(\d{2})(\d{2})(\d{1,4})/, "$1/$2/$3");
-                      else if (v.length > 2) v = v.replace(/(\d{2})(\d{1,2})/, "$1/$2");
-                      setForm((prev) => ({ ...prev, dtNascimento: v }));
-                    },
-                    required: true,
-                    maxLength: 10,
-                    inputMode: "numeric",
-                    autoComplete: "new-password"
-                  })}
-                </div>
+                <label className="block text-xs text-base-content/70 font-semibold mb-1">Data de Nascimento</label>
+                {renderInput({
+                  label: undefined,
+                  type: "text",
+                  placeholder: "DD/MM/AAAA",
+                  value: form.dtNascimento,
+                  onChange: (e) => {
+                    let v = e.target.value.replace(/\D/g, "").slice(0, 8);
+                    // Formata para DD/MM/AAAA
+                    if (v.length > 4) v = v.replace(/(\d{2})(\d{2})(\d{1,4})/, "$1/$2/$3");
+                    else if (v.length > 2) v = v.replace(/(\d{2})(\d{1,2})/, "$1/$2");
+                    setForm((prev) => ({ ...prev, dtNascimento: v }));
+                    
+                    // Validação em tempo real
+                    if (v.length === 10) {
+                      const validacao = validarIdade(v);
+                      if (!validacao.valida) {
+                        setValidationErrors(prev => ({
+                          ...prev,
+                          dtNascimento: validacao.erro
+                        }));
+                      } else if (validationErrors.dtNascimento) {
+                        setValidationErrors(prev => {
+                          const newErrors = { ...prev };
+                          delete newErrors.dtNascimento;
+                          return newErrors;
+                        });
+                      }
+                    }
+                  },
+                  onBlur: (e) => {
+                    // Validação quando o campo perde o foco
+                    if (form.dtNascimento.length === 10) {
+                      const validacao = validarIdade(form.dtNascimento);
+                      if (!validacao.valida) {
+                        setValidationErrors(prev => ({
+                          ...prev,
+                          dtNascimento: validacao.erro
+                        }));
+                      }
+                    }
+                  },
+                  required: true,
+                  maxLength: 10,
+                  inputMode: "numeric",
+                  autoComplete: "new-password",
+                  className: validationErrors.dtNascimento ? "input-error" : ""
+                })}
+                {validationErrors.dtNascimento && (
+                  <div className="text-error text-xs mt-1 flex items-center gap-1">
+                    <FiAlertCircle size={14} />
+                    {validationErrors.dtNascimento}
+                  </div>
+                )}
+              </div>
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">
                     CPF (Opcional)
@@ -1045,14 +1068,12 @@ export default function Candidatos() {
                   })}
                 </div>
                 
-                {/* Reservista - só aparece se for masculino */}
-                {/* Reservista - só aparece se for masculino */}
                 {form.sexo === "MASCULINO" && (
                   <div className="w-full flex items-center flex-col">
                     <label className="block text-xs text-base-content/70 font-semibold mb-1">
                       Reservista <span className="text-error">*</span>
                     </label>
-                    <div className="flex gap-2 justify-center"> {/* Adicionei justify-center aqui */}
+                    <div className="flex gap-2 justify-center"> 
                       <button
                         type="button"
                         className={`btn btn-sm ${form.reservista === true ? 'btn-primary' : 'btn-outline'}`}
@@ -1069,13 +1090,12 @@ export default function Candidatos() {
                       </button>
                     </div>
                     {validationErrors.reservista && (
-                      <div className="text-error text-xs mt-1 text-center"> {/* Adicionei text-center aqui */}
+                      <div className="text-error text-xs mt-1 text-center">
                         {validationErrors.reservista}
                       </div>
                     )}
                   </div>
                 )}
-                
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Escolaridade</label>
                   {renderSelect({
@@ -1089,14 +1109,12 @@ export default function Candidatos() {
                     required: true,
                   })}
                 </div>
-                {/* Status - apenas exibição para novo candidato */}
                 <div className="w-full flex items-center flex-col">
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Status</label>
                   <div className="min-h-[2.5rem] flex items-center justify-center">
                     {getStatusBadge(form.status)}
                   </div>
                 </div>
-                {/* Campo de observação para status que exigem observação */}
                 {(form.status === "INTERVIEW_SCHEDULED" || form.status === "DECLINED" || 
                   form.status === "DECLASSIFIED_FOREVER" || form.status === "NO_PHONE" || 
                   form.status === "DOCUMENTATION" || form.status === "HIRED" || 
@@ -1116,7 +1134,6 @@ export default function Candidatos() {
                     })}
                   </div>
                 )}
-                {/* Telefone 2 */}
                 <div>
                   <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone 2 (Opcional)</label>
                   {renderInput({
@@ -1157,7 +1174,6 @@ export default function Candidatos() {
         </form>
       </dialog>
 
-      {/* Lista de candidatos cadastrados */}
       <div className="mt-8">
         <h2 className="text-xl font-semibold mb-2">Candidatos cadastrados</h2>
         
@@ -1190,7 +1206,6 @@ export default function Candidatos() {
               initialState={{
                 density: 'compact'
               }}
-              // CORREÇÃO: Passar as props de paginação corretamente
               manualPagination={true}
               pagination={pagination}
               onPaginationChange={handlePaginationChange}
