@@ -436,7 +436,7 @@ export default function Candidatos() {
       size: 200,
       cell: (info) => (
         <div 
-          className="cursor-pointer hover:bg-base-200 hover:rounded px-2 py-1 transition-colors duration-200"
+          className="cursor-pointer hover:bg-neutral-700 hover:rounded px-2 py-1 transition-colors duration-200"
           onClick={() => openEditModal(info.row.original)}
         >
           {info.getValue()}
