@@ -1,54 +1,9 @@
 import { useState, useEffect } from "react";
 import { useSelector } from "react-redux";
-import { Link } from "react-router-dom";
-import { FiStar } from "react-icons/fi";
-import Input from "@/components/Input";
 import Dropdown from "@/components/Dropdown";
 import FormField from "@/components/FormField";
-import Botao from "@/components/Botao";
-import CodeBlock from "@/components/CodeBlock"; 
-import { MdAdd, MdCheck } from "react-icons/md";
-
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  arrayMove,
-  SortableContext,
-  rectSortingStrategy,
-  useSortable,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { menuConfig } from "@/layout/components/Sidebar/MenuConfig";
 import Checkbox from "@/components/Checkbox";
 import AddDependente from "../../components/AddDependente";
-
-// monta mapa de rota → ícone a partir do menuConfig
-const buildIconMap = () => {
-  const map = {};
-  // ...existing code...
-  const allItems = [
-    ...(menuConfig.mainSection?.items || []),
-    ...(menuConfig.ambulatorioSection?.items || []), // ambulatorioSection pode não existir!
-    ...(menuConfig.adminSection?.items || []),
-    ...(menuConfig.devsSection?.items
-      ? menuConfig.devsSection.items.flatMap((sec) => sec.subItems || [])
-      : []),
-  ];
-  // ...existing code...
-  allItems.forEach((item) => {
-    if (item.to) {
-      const key = item.to.replace(/^\//, "");
-      map[key] = item.icon;
-    }
-  });
-  return map;
-};
-const iconMap = buildIconMap();
 
 export default function HomePage() {
   const user = useSelector((state) => state.user.data);
@@ -58,76 +13,9 @@ export default function HomePage() {
   );
   const [isDragging, setIsDragging] = useState(false);
 
-  // persiste ordem no localStorage sempre que mudar
   useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(favoritos));
   }, [favoritos, storageKey]);
-
-  // sensores para arrastar
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 5,
-      },
-    })
-  );
-
-  // handler de drag start/end
-  const handleDragStart = () => {
-    setIsDragging(true);
-  };
-  const handleDragEnd = (event) => {
-    const { active, over } = event;
-    if (over && active.id !== over.id) {
-      const oldIndex = favoritos.findIndex((f) => f.url === active.id);
-      const newIndex = favoritos.findIndex((f) => f.url === over.id);
-      setFavoritos((items) => arrayMove(items, oldIndex, newIndex));
-    }
-    setIsDragging(false);
-  };
-
-  function SortableItem({ id, nome, url }) {
-    const { attributes, listeners, setNodeRef, transform, transition } =
-      useSortable({ id });
-    const style = {
-      transform: CSS.Transform.toString(transform),
-      transition,
-    };
-
-    return (
-      <div
-        ref={setNodeRef}
-        style={style}
-        {...attributes}
-        {...listeners}
-        className={`card bg-base-100 hover:bg-base-200 shadow group cursor-move
-          ${isDragging ? "pointer-events-none" : ""}
-        `}
-      >
-        <Link
-          to={`/${url}`}
-          key={url}
-          className="card bg-base-100 hover:bg-base-300 shadow group"
-        >
-          <div className="card-body p-4">
-            <div className="flex items-start gap-3">
-              <div className="bg-primary/10 text-primary text-xl p-2 rounded-lg">
-                {iconMap[url]}
-              </div>
-              <div>
-                <h3 className="font-semibold group-hover:text-primary line-clamp-1">
-                  {nome}
-                </h3>
-                <p className="text-sm text-base-content/60 mt-1 line-clamp-1">
-                  {url.replace(/\//g, " › ")}
-                </p>
-              </div>
-            </div>
-          </div>
-        </Link>
-      </div>
-    );
-  }
 
   return (
     <div

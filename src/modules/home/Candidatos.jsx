@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   FiUser,
   FiPlus,
@@ -19,14 +19,14 @@ const API_BASE_URL = "http://172.32.1.74:3000";
 
 const statusOptions = [
   { value: "NEW", label: "Novo Candidato", color: "primary" },
-  { value: "INTERVIEW_SCHEDULED", label: "Entrevista Agendada", color: "success" },
+  { value: "INTERVIEW_SCHEDULED", label: "Entrevista Agendada", color: "warning" },
   { value: "CONTACTED", label: "Contato Inicial", color: "info" },
   { value: "DECLINED", label: "Vaga Rejeitada", color: "warning" },
   { value: "DECLASSIFIED_FOREVER", label: "Desclassificado Permanente", color: "error" },
   { value: "NO_PHONE", label: "Sem Contato", color: "neutral" },
-  { value: "DOCUMENTATION", label: "Documentação", color: "success" },
+  { value: "DOCUMENTATION", label: "Documentação", color: "info" },
   { value: "HIRED", label: "Contratado", color: "success" },
-  { value: "DECLASSIFIED_TEMP", label: "Desclassificado", color: "warning" },
+  { value: "DECLASSIFIED_TEMP", label: "Desclassificado", color: "error" },
   { value: "DATABASE", label: "Banco de Talentos", color: "info" },
 ];
 
@@ -48,23 +48,37 @@ const escolaridadeOptions = [
   { value: "DOUTORADO", label: "Doutorado" },
 ];
 
-// Função para permitir apenas números
-function onlyNumbers(str) {
-  if (str === null || str === undefined) return "";
-  return str.replace(/\D/g, "");
-}
+const onlyNumbers = (str) => str ? str.replace(/\D/g, "") : "";
 
-// Função para formatar telefone 
-function formatPhone(str) {
-  if (str === null || str === undefined) return "";
+const formatPhone = (str) => {
+  if (!str) return "";
   const nums = onlyNumbers(str).slice(0, 11);
-  if (nums.length === 0) return "";
   if (nums.length <= 2) return `(${nums}`;
   if (nums.length <= 7) return `(${nums.slice(0, 2)}) ${nums.slice(2)}`;
   return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
-}
+};
 
-// Função para validar a idade
+const formatCPF = (str) => {
+  if (!str) return "";
+  const nums = onlyNumbers(str).slice(0, 11);
+  if (nums.length <= 3) return nums;
+  if (nums.length <= 6) return `${nums.slice(0, 3)}.${nums.slice(3)}`;
+  if (nums.length <= 9) return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6)}`;
+  return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
+};
+
+const calcularIdade = (dataNascimento) => {
+  if (!dataNascimento || dataNascimento.length < 10) return "";
+  const [dia, mes, ano] = dataNascimento.split('/').map(Number);
+  const hoje = new Date();
+  const dataNasc = new Date(ano, mes - 1, dia);
+  let idade = hoje.getFullYear() - dataNasc.getFullYear();
+  const mesAtual = hoje.getMonth();
+  const diaAtual = hoje.getDate();
+  if (mesAtual < mes - 1 || (mesAtual === mes - 1 && diaAtual < dia)) idade--;
+  return `${idade} anos`;
+};
+
 const validarIdade = (dataNascimento) => {
   if (!dataNascimento || dataNascimento.length < 10) return { valida: false, erro: "" };
   
@@ -72,578 +86,363 @@ const validarIdade = (dataNascimento) => {
   const hoje = new Date();
   const dataNasc = new Date(ano, mes - 1, dia);
   
-  // Verifica se a data é válida
-  if (isNaN(dataNasc.getTime())) {
-    return { valida: false, erro: "Data de nascimento inválida." };
-  }
+  if (isNaN(dataNasc.getTime())) return { valida: false, erro: "Data de nascimento inválida." };
   
   let idade = hoje.getFullYear() - dataNasc.getFullYear();
   const mesAtual = hoje.getMonth();
   const diaAtual = hoje.getDate();
   
-  if (mesAtual < mes - 1 || (mesAtual === mes - 1 && diaAtual < dia)) {
-    idade--;
-  }
+  if (mesAtual < mes - 1 || (mesAtual === mes - 1 && diaAtual < dia)) idade--;
   
-  if (idade < 0) {
-    return { valida: false, erro: "Data de nascimento não pode ser no futuro." };
-  }
-  
-  if (idade > 100) {
-    return { valida: false, erro: "Idade não pode ser superior a 100 anos." };
-  }
+  if (idade < 0) return { valida: false, erro: "Data de nascimento não pode ser no futuro." };
+  if (idade > 100) return { valida: false, erro: "Idade não pode ser superior a 100 anos." };
   
   return { valida: true, erro: "" };
 };
 
-// Função para formatar CPF 
-function formatCPF(str) {
-  if (str === null || str === undefined) return "";
-  const nums = onlyNumbers(str).slice(0, 11);
-  if (nums.length === 0) return "";
-  if (nums.length <= 3) return nums;
-  if (nums.length <= 6) return `${nums.slice(0, 3)}.${nums.slice(3)}`;
-  if (nums.length <= 9) return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6)}`;
-  return `${nums.slice(0, 3)}.${nums.slice(3, 6)}.${nums.slice(6, 9)}-${nums.slice(9)}`;
-}
-
-// Função para calcular idade a partir de DD/MM/AAAA
-function calcularIdade(dataNascimento) {
-  if (!dataNascimento || dataNascimento.length < 10) return "";
-  
-  const [dia, mes, ano] = dataNascimento.split('/').map(Number);
-  const hoje = new Date();
-  const dataNasc = new Date(ano, mes - 1, dia);
-  
-  let idade = hoje.getFullYear() - dataNasc.getFullYear();
-  const mesAtual = hoje.getMonth();
-  const diaAtual = hoje.getDate();
-  
-  if (mesAtual < mes - 1 || (mesAtual === mes - 1 && diaAtual < dia)) {
-    idade--;
-  }
-  
-  return `${idade} anos`;
-}
-
-// Função para fazer chamadas à API
-async function apiRequest(endpoint, options = {}) {
+const apiRequest = async (endpoint, options = {}) => {
   const url = `${API_BASE_URL}${endpoint}`;
-  const defaultOptions = {
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  };
   try {
-    const response = await fetch(url, { ...defaultOptions, ...options });
-    
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || `Erro na API: ${response.status}`);
-    }
-    
+    const response = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options
+    });
+    if (!response.ok) throw new Error(`Erro: ${response.status}`);
     return response.json();
   } catch (error) {
     console.error('Erro na requisição:', error);
     throw error;
   }
-}
+};
 
-// Função para converter dados do formulário para o formato da API 
 const convertToApiFormat = (formData) => {
   const [day, month, year] = formData.dtNascimento.split('/');
-  const dataNascimento = `${year}-${month}-${day}`;
-  
-  // Criar objeto base sem CPF
   const apiData = {
     nome: formData.nome,
     telefone1: onlyNumbers(formData.telefone1),
     telefone2: onlyNumbers(formData.telefone2 || ""),
-    dataNascimento,
+    dataNascimento: `${year}-${month}-${day}`,
     genero: formData.sexo,
     reservista: formData.reservista || false,
     escolaridade: escolaridadeOptions.find(opt => opt.value === formData.escolaridade)?.label || "",
     status: formData.status
   };
 
-  // Formatar CPF
-
   const cpfNumbers = onlyNumbers(formData.cpf);
-  if (cpfNumbers && cpfNumbers.length === 11) {
-    apiData.cpf = cpfNumbers;
-  }
-
-  if (formData.observacao && formData.observacao.trim() !== "") {
-    apiData.observacao = formData.observacao;
-  }
+  if (cpfNumbers && cpfNumbers.length === 11) apiData.cpf = cpfNumbers;
+  if (formData.observacao?.trim()) apiData.observacao = formData.observacao;
 
   return apiData;
 };
 
-// Função para converter dados da API para o formato do formulário 
 const convertFromApiFormat = (apiData) => {
-  const [year, month, day] = apiData.dataNascimento.split('-');
-  const dtNascimento = `${day}/${month}/${year}`;
-  
-  const escolaridadeValue = escolaridadeOptions.find(
-    opt => opt.label === apiData.escolaridade
-  )?.value || "";
+  // Se apiData for null ou undefined, retorna objeto vazio
+  if (!apiData) {
+    return {
+      nome: "", 
+      dtNascimento: "", 
+      cpf: "", 
+      telefone1: "", 
+      telefone2: "",
+      sexo: "", 
+      escolaridade: "", 
+      status: statusOptions[0].value, 
+      reservista: null, 
+      observacao: "",
+      observacoes: []
+    };
+  }
+
+  const [year, month, day] = apiData.dataNascimento ? apiData.dataNascimento.split('-') : ['', '', ''];
+  const escolaridadeValue = escolaridadeOptions.find(opt => opt.label === apiData.escolaridade)?.value || "";
   
   return {
     id: apiData.id,
-    nome: apiData.nome,
-    dtNascimento,
+    nome: apiData.nome || "",
+    dtNascimento: apiData.dataNascimento ? `${day}/${month}/${year}` : "",
     cpf: apiData.cpf || "",
-    telefone1: formatPhone(apiData.telefone1),
+    telefone1: formatPhone(apiData.telefone1 || ""),
     telefone2: formatPhone(apiData.telefone2 || ""),
-    sexo: apiData.genero,
+    sexo: apiData.genero || "",
     escolaridade: escolaridadeValue,
-    status: apiData.status,
+    status: apiData.status || statusOptions[0].value,
     reservista: apiData.reservista || false,
     observacao: apiData.observacao || "",
     observacoes: apiData.observacoes || []
   };
 };
 
+const getStatusBadge = (status) => {
+  const opt = statusOptions.find((s) => s.value === status);
+  return <span className={`badge badge-${opt?.color || "outline"}`}>{opt?.label || status}</span>;
+};
+
+// Estilos customizados para centralizar o Select
+const customStyles = {
+  control: (provided) => ({
+    ...provided,
+    textAlign: 'center',
+  }),
+  singleValue: (provided) => ({
+    ...provided,
+    textAlign: 'center',
+  }),
+  placeholder: (provided) => ({
+    ...provided,
+    textAlign: 'center',
+  }),
+  menu: (provided) => ({
+    ...provided,
+    textAlign: 'center',
+  }),
+};
+
 export default function Candidatos() {
-  const [funcionarios, setFuncionarios] = useState([]);
+  const [candidatos, setCandidatos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [statusModalOpen, setStatusModalOpen] = useState(false);
-  const [entrevistasModalOpen, setEntrevistasModalOpen] = useState(false);
-  const [historyModalOpen, setHistoryModalOpen] = useState(false);
-  const [entrevistasDisponiveis, setEntrevistasDisponiveis] = useState([]);
-  const [entrevistaSelecionada, setEntrevistaSelecionada] = useState(null);
-  const [candidateHistory, setCandidateHistory] = useState([]);
-  const [editId, setEditId] = useState(null);
-  const [viewId, setViewId] = useState(null);
-  const [selectedCandidate, setSelectedCandidate] = useState(null);
-  const [newStatus, setNewStatus] = useState("");
-  const [observacao, setObservacao] = useState("");
-  const [form, setForm] = useState({
-    nome: "",
-    dtNascimento: "",
-    cpf: "",
-    telefone1: "",
-    telefone2: "",
-    sexo: "",
-    escolaridade: "",
-    status: statusOptions[0].value,
-    reservista: null,
-    observacao: "",
+  const [modals, setModals] = useState({
+    visualizar: false,
+    editar: false,
+    status: false,
+    entrevistas: false
+  });
+  const [selectedData, setSelectedData] = useState({
+    candidato: null,
+    entrevista: null,
+    historico: []
+  });
+  const [formState, setFormState] = useState({
+    form: {
+      nome: "", dtNascimento: "", cpf: "", telefone1: "", telefone2: "",
+      sexo: "", escolaridade: "", status: statusOptions[0].value, 
+      reservista: null, observacao: ""
+    },
+    editId: null,
+    newStatus: "",
+    observacaoStatus: ""
   });
   const [validationErrors, setValidationErrors] = useState({});
-  const [pagination, setPagination] = useState({
-    pageIndex: 0,
-    pageSize: 10,
-  });
-  const [pageCount, setPageCount] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
+  const [pageData, setPageData] = useState({ pageCount: 0, totalCount: 0 });
 
-  useEffect(() => {
-    fetchCandidatos();
-  }, [pagination.pageIndex, pagination.pageSize]);
-
-  useEffect(() => {
-    if (form.sexo !== "MASCULINO") {
-      setForm(prev => ({ ...prev, reservista: false }));
-    } else if (form.reservista === false) {
-      setForm(prev => ({ ...prev, reservista: null }));
-    }
-  }, [form.sexo]);
-
-  useEffect(() => {
-    if (!modalOpen) {
-      setValidationErrors({});
-    }
-  }, [modalOpen]);
-
-  const fetchCandidatos = async () => {
+  const fetchCandidatos = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       const { pageIndex, pageSize } = pagination;
-      const page = pageIndex + 1;
-      const data = await apiRequest(`/candidates?limit=${pageSize}&page=${page}`);
-      if (data && Array.isArray(data.data)) {
-        setFuncionarios(data.data);
-        setTotalCount(data.count);
-        setPageCount(data.totalPages);
+      const data = await apiRequest(`/candidates?limit=${pageSize}&page=${pageIndex + 1}`);
+      
+      if (data?.data) {
+        setCandidatos(data.data);
+        setPageData({ pageCount: data.totalPages, totalCount: data.count });
       } else {
-        console.error('Resposta da API não é um array:', data);
-        setError('Formato de dados inválido recebido da API');
-        setFuncionarios([]);
-        setTotalCount(0);
-        setPageCount(0);
+        setError('Formato de dados inválido');
+        setCandidatos([]);
+        setPageData({ pageCount: 0, totalCount: 0 });
       }
     } catch (error) {
-      console.error('Erro ao carregar candidatos:', error);
-      setError('Erro ao carregar candidatos. Verifique a conexão com a API.');
-      setFuncionarios([]);
-      setTotalCount(0);
-      setPageCount(0);
+      setError('Erro ao carregar candidatos');
+      setCandidatos([]);
+      setPageData({ pageCount: 0, totalCount: 0 });
     } finally {
       setLoading(false);
     }
-  };
+  }, [pagination]);
 
-  const isPhoneDuplicate = (phone, currentId = null) => {
+  useEffect(() => { fetchCandidatos(); }, [fetchCandidatos]);
+
+  const isPhoneDuplicate = useCallback((phone, currentId = null) => {
     const cleanPhone = onlyNumbers(phone);
-    return funcionarios.some(
-      f => onlyNumbers(f.telefone1) === cleanPhone && f.id !== currentId
-    );
-  };
+    return candidatos.some(f => onlyNumbers(f.telefone1) === cleanPhone && f.id !== currentId);
+  }, [candidatos]);
 
-  const fetchCandidateHistory = async (candidateId) => {
-    try {
-      const history = await apiRequest(`/candidates/${candidateId}/history`);
-      setCandidateHistory(history);
-      setHistoryModalOpen(true);
-      document.getElementById("modal_historico").showModal();
-    } catch (error) {
-      console.error('Erro ao carregar histórico:', error);
-      alert('Erro ao carregar histórico do candidato');
-    }
-  };
-
-  const abrirModalEntrevistas = async (candidato) => {
-    setSelectedCandidate(candidato);
-    try {
-      const response = await fetch(`${API_BASE_URL}/interviews?page=1&limit=10`);
-      if (response.ok) {
-        const data = await response.json();
-        setEntrevistasDisponiveis(Array.isArray(data) ? data : data.data || []);
-      }
-    } catch (error) {
-      console.error('Erro ao carregar entrevistas:', error);
-    }
-    setEntrevistasModalOpen(true);
-    document.getElementById("modal_entrevistas").showModal();
-  };
-  const agendarEntrevista = async () => {
-    if (!selectedCandidate || !entrevistaSelecionada) return;
-    
-    try {
-      const response = await apiRequest(`/interviews/${entrevistaSelecionada.id}/schedule-candidate/${selectedCandidate.id}`, {
-        method: 'PATCH',
-      });      
-      await apiRequest(`/candidates/${selectedCandidate.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status: 'INTERVIEW_SCHEDULED',
-          observacao: `Agendado para entrevista em ${entrevistaSelecionada.data_hora}`
-        }),
-      });
-      await fetchCandidatos();
-      setEntrevistasModalOpen(false);
-      setEntrevistaSelecionada(null);
-      document.getElementById("modal_entrevistas").close();
-    } catch (error) {
-      console.error('Erro ao agendar entrevista:', error);
-      alert('Erro ao agendar entrevista: ' + error.message);
-    }
-  };
-
-  const openStatusModal = (candidate) => {
-    setSelectedCandidate(candidate);
-    setNewStatus(candidate.status);
-    setObservacao("");
-    setStatusModalOpen(true);
-    document.getElementById("modal_status").showModal();
-  };
-
-  const closeStatusModal = () => {
-    setStatusModalOpen(false);
-    setSelectedCandidate(null);
-    setNewStatus("");
-    setObservacao("");
-    document.getElementById("modal_status").close();
-  };
-
-  const handleStatusUpdate = async () => {
-    if (!selectedCandidate || !newStatus) return;
-    if (newStatus === "INTERVIEW_SCHEDULED") {
-      closeStatusModal();
-      abrirModalEntrevistas(selectedCandidate);
-      return;
-    }
-    
-    try {
-      await apiRequest(`/candidates/${selectedCandidate.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status: newStatus,
-          observacao: observacao
-        }),
-      });
-  
-      await fetchCandidatos();
-      closeStatusModal();
-    } catch (error) {
-      console.error('Erro ao atualizar status:', error);
-      alert('Erro ao atualizar status: ' + error.message);
-    }
-  };
-
-  const openModal = (func = null) => {
-    if (func) {
-      setForm(convertFromApiFormat(func));
-      setEditId(func.id);
-      setViewId(null);
-    } else {
-      setForm({
-        nome: "",
-        dtNascimento: "",
-        cpf: "",
-        telefone1: "",
-        telefone2: "",
-        sexo: "",
-        escolaridade: "",
-        status: statusOptions[0].value,
-        reservista: null,
-        observacao: "",
-      });
-      setEditId(null);
-      setViewId(null);
-    }
-    setModalOpen(true);
-    setTimeout(() => {
-      if (!viewId) document.getElementById("nomeInput")?.focus();
-    }, 100);
-    document.getElementById("modal_funcionario").showModal();
-  };
-
-  const openViewModal = (func) => {
-    setForm(convertFromApiFormat(func));
-    setEditId(null);
-    setViewId(func.id);
-    setModalOpen(true);
-    document.getElementById("modal_funcionario").showModal();
-  };
-
-  const closeModal = () => {
-    setModalOpen(false);
-    setEditId(null);
-    setViewId(null);
+  const openEditModal = useCallback((candidato) => {
+    setSelectedData(prev => ({ ...prev, candidato }));
+    setFormState(prev => ({
+      ...prev,
+      form: convertFromApiFormat(candidato),
+      editId: candidato?.id || null
+    }));
     setValidationErrors({});
-    document.getElementById("modal_funcionario").close();
+    setModals(prev => ({ ...prev, editar: true }));
+  }, []);
+
+  const openViewModal = async (candidato) => {
+    setSelectedData(prev => ({ ...prev, candidato }));
+    try {
+      const history = await apiRequest(`/candidates/${candidato.id}/history`);
+      setSelectedData(prev => ({ ...prev, historico: history }));
+    } catch (error) {
+      setSelectedData(prev => ({ ...prev, historico: [] }));
+    }
+    setModals(prev => ({ ...prev, visualizar: true }));
   };
 
-  const handleChange = (field, value) => {
+  const closeModal = useCallback((modalName = null) => {
+    if (modalName) {
+      setModals(prev => ({ ...prev, [modalName]: false }));
+    } else {
+      setModals({ visualizar: false, editar: false, status: false, entrevistas: false });
+    }
+    setValidationErrors({});
+  }, []);
+
+  const handleChange = useCallback((field, value) => {
     if (field === "nome" && value.length > 60) return;
     if (field === "cpf") value = onlyNumbers(value).slice(0, 11);
-    if (field === "telefone1") value = formatPhone(value);
-    if (field === "telefone2") value = formatPhone(value);
+    if (field === "telefone1" || field === "telefone2") value = formatPhone(value);
     
     if (validationErrors[field]) {
-      setValidationErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[field];
-        return newErrors;
-      });
+      setValidationErrors(prev => ({ ...prev, [field]: undefined }));
     }
     
-    setForm((prev) => ({ ...prev, [field]: value }));
-  };
+    setFormState(prev => ({ 
+      ...prev, 
+      form: { ...prev.form, [field]: value } 
+    }));
+  }, [validationErrors]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
     const errors = {};
+    const validacaoIdade = validarIdade(formState.form.dtNascimento);
+    if (!validacaoIdade.valida) errors.dtNascimento = validacaoIdade.erro;
     
-    // Validação de idade
-    const validacaoIdade = validarIdade(form.dtNascimento);
-    if (!validacaoIdade.valida) {
-      errors.dtNascimento = validacaoIdade.erro;
-    } else if (!/^\d{2}\/\d{2}\/\d{4}$/.test(form.dtNascimento)) {
-      errors.dtNascimento = "Data de nascimento deve estar no formato DD/MM/AAAA.";
-    }
-    
-    if (form.sexo === "MASCULINO" && form.reservista === null) {
+    if (formState.form.sexo === "MASCULINO" && formState.form.reservista === null) {
       errors.reservista = "Por favor, informe se possui reservista.";
     }
 
-    const cpfNumbers = onlyNumbers(form.cpf);
-    if (cpfNumbers && cpfNumbers.length !== 11) {
-      errors.cpf = "CPF inválido.";
-    }
+    const cpfNumbers = onlyNumbers(formState.form.cpf);
+    if (cpfNumbers && cpfNumbers.length !== 11) errors.cpf = "CPF inválido.";
 
-    if (onlyNumbers(form.telefone1).length < 10) {
+    if (onlyNumbers(formState.form.telefone1).length < 10) {
       errors.telefone1 = "Telefone deve ter DDD e número válido.";
     }
     
-    // Verificar duplicatas antes de enviar
-    const cleanPhone = onlyNumbers(form.telefone1);
-    if (isPhoneDuplicate(cleanPhone, editId)) {
+    if (isPhoneDuplicate(formState.form.telefone1, formState.editId)) {
       errors.telefone1 = "Já existe um candidato cadastrado com este telefone principal.";
     }
     
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
-      
-      const firstErrorField = Object.keys(errors)[0];
-      setTimeout(() => {
-        document.getElementById(firstErrorField)?.focus();
-      }, 100);
-      
       return;
     }
     
     try {
-      const apiData = convertToApiFormat(form);
-      
-      if (editId) {
-        await apiRequest(`/candidates/${editId}`, {
-          method: 'PATCH',
-          body: JSON.stringify(apiData),
-        });
-      } else {
-        await apiRequest('/candidates/', {
-          method: 'POST',
-          body: JSON.stringify(apiData),
-        });
-      }
+      const apiData = convertToApiFormat(formState.form);
+      const url = formState.editId ? `/candidates/${formState.editId}` : '/candidates';
+      const method = formState.editId ? 'PATCH' : 'POST';
 
+      await apiRequest(url, { method, body: JSON.stringify(apiData) });
       await fetchCandidatos();
       closeModal();
     } catch (error) {
-      console.error('Erro ao salvar candidato:', error);
-      
       if (error.message.includes("telefone") || error.message.includes("phone")) {
-        setValidationErrors({ telefone1: "Telefone principal já cadastrado no sistema." });
-        setTimeout(() => {
-          document.getElementById("telefone1")?.focus();
-        }, 100);
+        setValidationErrors({ telefone1: "Telefone principal já cadastrado." });
       } else {
         alert('Erro ao salvar candidato: ' + error.message);
       }
     }
   };
 
-
   const handleDelete = async (id) => {
     if (window.confirm("Tem certeza que deseja excluir este candidato?")) {
       try {
-        await apiRequest(`/candidates/${id}`, {
-          method: 'DELETE',
-        });
+        await apiRequest(`/candidates/${id}`, { method: 'DELETE' });
         await fetchCandidatos();
         closeModal();
       } catch (error) {
-        console.error('Erro ao excluir candidato:', error);
         alert('Erro ao excluir candidato');
       }
     }
   };
 
-  const getStatusBadge = (status) => {
-    const opt = statusOptions.find((s) => s.value === status);
-    return (
-      <span className={`badge badge-${opt?.color || "outline"}`}>
-        {opt?.label || status}
-      </span>
-    );
+  const abrirModalEntrevistas = async () => {
+    try {
+      const data = await apiRequest(`/interviews?page=1&limit=10`);
+      setSelectedData(prev => ({ ...prev, entrevistas: Array.isArray(data) ? data : data.data || [] }));
+    } catch (error) {
+      console.error('Erro ao carregar entrevistas:', error);
+    }
+    setModals(prev => ({ ...prev, entrevistas: true, editar: false }));
   };
 
-    useEffect(() => {
-      const modal = document.getElementById("modal_funcionario");
-      if (!modal) return;
-      
-      const handleCancel = (e) => {
-        if (!viewId) {
-          e.preventDefault();
-        }
-      };
-      
-      modal.addEventListener("cancel", handleCancel);
-      
-      return () => {
-        modal.removeEventListener("cancel", handleCancel);
-      };
-    }, [viewId, modalOpen]);
-
-  // Campos readonly para visualização
-
-  const renderInput = (props) =>
-    viewId
-      ? (
-        <Input
-          {...props}
-          readOnly
-          tabIndex={-1}
-          autoFocus={false}
-          onFocus={e => e.target.blur()}
-        />
-      )
-      : <Input {...props} autoFocus={false} />;
-  const renderSelect = (props) =>
-    viewId
-      ? (
-        <Select
-          {...props}
-          isDisabled
-          tabIndex={-1}
-          className="caret-transparent"
-          components={{
-            DropdownIndicator: () => null,
-            IndicatorSeparator: () => null,
-            MenuList: (menuProps) => (
-              <div style={{ maxHeight: 180, overflowY: "auto" }}>
-                {menuProps.children}
-              </div>
-            ),
-          }}
-          menuIsOpen={false}
-        />
-      )
-      : (
-        <Select
-          {...props}
-          className="caret-transparent"
-          components={{
-            MenuList: (menuProps) => (
-              <div style={{ maxHeight: 180, overflowY: "auto" }}>
-                {menuProps.children}
-              </div>
-            ),
-          }}
-        />
-      );
-
-  const renderCopyableField = ({ label, value, id, copyValue }) => (
-    <div className="w-full flex items-center gap-2">
-      <div className="flex-1">
-        <label className="block text-xs text-base-content/70 font-semibold mb-1">{label}</label>
-        <div className="flex items-center gap-2 min-h-[2.5rem]">
-          {value}
-          <button
-            type="button"
-            className="text-base-content/70 hover:text-primary"
-            title={`Copiar ${label}`}
-            onClick={() => navigator.clipboard.writeText(copyValue ?? (typeof value === "string" ? value : ""))}
-            tabIndex={-1}
-          >
-            <FiCopy size={18} />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-  const tableData = funcionarios.map(f => {
-    const idade = f.dataNascimento ? 
-      calcularIdade(f.dataNascimento.split('-').reverse().join('/')) : '';
+  const agendarEntrevista = async () => {
+    if (!selectedData.candidato || !selectedData.entrevista) return;
     
-    return {
-      ...f,
-      idade,
-      cpfFormatado: formatCPF(f.cpf || ""),
-      statusValue: f.status
-    };
-  });
+    try {
+      await apiRequest(`/interviews/${selectedData.entrevista.id}/schedule-candidate/${selectedData.candidato.id}`, {
+        method: 'PATCH',
+      });      
+      await apiRequest(`/candidates/${selectedData.candidato.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'INTERVIEW_SCHEDULED',
+          observacao: `Agendado para entrevista em ${selectedData.entrevista.data_hora}`
+        }),
+      });
+      await fetchCandidatos();
+      setModals(prev => ({ ...prev, entrevistas: false }));
+      setSelectedData(prev => ({ ...prev, entrevista: null }));
+    } catch (error) {
+      alert('Erro ao agendar entrevista: ' + error.message);
+    }
+  };
 
-  const columns = [
-    { accessorKey: "nome", header: "Nome", size: 200 },
+  const openStatusModal = () => {
+    setFormState(prev => ({ 
+      ...prev, 
+      newStatus: selectedData.candidato?.status || "", 
+      observacaoStatus: "" 
+    }));
+    setModals(prev => ({ ...prev, status: true, editar: false }));
+  };
+
+  const handleStatusUpdate = async () => {
+    if (!selectedData.candidato || !formState.newStatus) return;
+    if (formState.newStatus === "INTERVIEW_SCHEDULED") {
+      abrirModalEntrevistas();
+      return;
+    }
+    
+    try {
+      await apiRequest(`/candidates/${selectedData.candidato.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: formState.newStatus,
+          observacao: formState.observacaoStatus
+        }),
+      });
+      await fetchCandidatos();
+      setModals(prev => ({ ...prev, status: false }));
+    } catch (error) {
+      alert('Erro ao atualizar status: ' + error.message);
+    }
+  };
+
+  const tableData = useMemo(() => candidatos.map(f => ({
+    ...f,
+    idade: f.dataNascimento ? calcularIdade(f.dataNascimento.split('-').reverse().join('/')) : '',
+    cpfFormatado: formatCPF(f.cpf || ""),
+    statusValue: f.status
+  })), [candidatos]);
+
+  const columns = useMemo(() => [
+    {
+      accessorKey: "nome",
+      header: "Nome",
+      size: 200,
+      cell: (info) => (
+        <div 
+          className="cursor-pointer hover:bg-base-200 hover:rounded px-2 py-1 transition-colors duration-200"
+          onClick={() => openEditModal(info.row.original)}
+        >
+          {info.getValue()}
+        </div>
+      )
+    },
     { accessorKey: "idade", header: "Idade", size: 80 },
     { accessorKey: "cpfFormatado", header: "CPF", size: 140 },
     { 
@@ -659,517 +458,351 @@ export default function Candidatos() {
         const candidato = info.row.original;
         return (
           <span className="flex gap-1">
-            <button
-              className="btn btn-ghost btn-xs tooltip"
-              data-tip="Visualizar"
-              onClick={() => openViewModal(candidato)}
-            >
+            <button className="btn btn-ghost btn-xs" onClick={() => openViewModal(candidato)} title="Visualizar">
               <FaEye size={14} />
-            </button>
-            <button
-              className="btn btn-ghost btn-xs tooltip"
-              data-tip="Editar"
-              onClick={() => openModal(candidato)}
-            >
-              <FaPencilAlt size={14} />
-            </button>
-            <button
-              className="btn btn-ghost btn-xs tooltip"
-              data-tip="Alterar Status"
-              onClick={() => openStatusModal(candidato)}
-            >
-              <FiCalendar size={14} />
-            </button>
-            <button
-              className="btn btn-ghost btn-xs tooltip"
-              data-tip="Mostrar Histórico"
-              onClick={() => fetchCandidateHistory(candidato.id)}
-            >
-              <FiList size={14} />
-            </button>
-            <button
-              className="btn btn-ghost btn-xs text-error tooltip"
-              data-tip="Excluir"
-              onClick={() => handleDelete(candidato.id)}
-            >
-              <FaTrashAlt size={14} />
             </button>
           </span>
         );
       },
-      size: 180
+      size: 80
     },
-  ];
-  const handlePaginationChange = (updater) => {
-    setPagination(updater);
-  };
+  ], [openEditModal]);
+
+  const renderInput = (props) => (
+    <Input {...props} autoFocus={false} className={`text-center ${props.className || ''}`} />
+  );
+
+  const renderSelect = (props) => (
+    <Select 
+      {...props} 
+      styles={customStyles}
+      className="text-center"
+    />
+  );
 
   return (
     <div className="bg-base-100 space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="flex text-3xl font-bold text-base-content">
-          Cadastro de Candidatos
-        </h1>
-        <button
-          className="btn btn-primary btn-sm"
-          onClick={() => openModal()}
-        >
+        <h1 className="text-3xl font-bold text-base-content">Cadastro de Candidatos</h1>
+        <button className="btn btn-primary btn-sm" onClick={() => openEditModal(null)}>
           <FiPlus size={16} /> Novo Candidato
         </button>
       </div>
 
-      {/* Modal de Histórico */}
-      <dialog id="modal_historico" className="modal">
-        <div className="modal-box">
-          <h3 className="font-bold text-lg mb-4">Histórico de Alterações</h3>
-          <div className="overflow-y-auto max-h-96">
-            {candidateHistory.length > 0 ? (
-              candidateHistory.map((item) => (
-                <div key={item.id} className="border-b border-base-300 py-3">
-                  <div className="flex justify-between">
-                    <strong>{statusOptions.find(s => s.value === item.status)?.label || item.status}</strong>
-                    <span className="text-sm">{new Date(item.data_evento).toLocaleString('pt-BR')}</span>
-                  </div>
-                  <p><strong>Responsável:</strong> {item.responsavel}</p>
-                  <p><strong>Observação:</strong> {item.observacao}</p>
+      {/* Modal de Visualizar */}
+      <dialog className="modal" open={modals.visualizar} onClose={() => closeModal('visualizar')}>
+        <div className="modal-box max-w-3xl">
+          <h3 className="font-bold text-lg mb-4 text-center">Visualizar Candidato</h3>
+          
+          {selectedData.candidato && (
+            <div className="space-y-6">
+              {/* Dados do Candidato */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 px-30">
+                <div className="text-center">
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Nome</label>
+                  <div className="min-h-[2.5rem] flex items-center justify-center">{selectedData.candidato.nome}</div>
                 </div>
-              ))
-            ) : (
-              <div className="text-center py-4">Nenhum histórico encontrado.</div>
-            )}
-          </div>
-          <div className="modal-action">
-            <button className="btn btn-sm" onClick={() => document.getElementById('modal_historico').close()}>
-              Fechar
-            </button>
-          </div>
+                <div className="text-center">
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Idade</label>
+                  <div className="min-h-[2.5rem] flex items-center justify-center">
+                    {calcularIdade(selectedData.candidato.dataNascimento.split('-').reverse().join('/'))}
+                  </div>
+                </div>
+                {selectedData.candidato.cpf && (
+                  <div className="text-center">
+                    <label className="block text-xs text-base-content/70 font-semibold mb-1">CPF</label>
+                    <div className="min-h-[2.5rem] flex items-center justify-center">{formatCPF(selectedData.candidato.cpf)}</div>
+                  </div>
+                )}
+                <div className="text-center">
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone</label>
+                  <div className="min-h-[2.5rem] flex items-center justify-center">{formatPhone(selectedData.candidato.telefone1)}</div>
+                </div>
+                <div className="text-center">
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Sexo</label>
+                  <div className="min-h-[2.5rem] flex items-center justify-center">
+                    {sexoOptions.find((opt) => opt.value === selectedData.candidato.genero)?.label || ""}
+                  </div>
+                </div>
+                <div className="text-center">
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Escolaridade</label>
+                  <div className="min-h-[2.5rem] flex items-center justify-center">
+                    {escolaridadeOptions.find((opt) => opt.label === selectedData.candidato.escolaridade)?.label || ""}
+                  </div>
+                </div>
+                <div className="text-center">
+                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Status</label>
+                  <div className="min-h-[2.5rem] flex items-center justify-center">
+                    {getStatusBadge(selectedData.candidato.status)}
+                  </div>
+                </div>
+                {selectedData.candidato.genero === "MASCULINO" && (
+                  <div className="text-center">
+                    <label className="block text-xs text-base-content/70 font-semibold mb-1">Reservista</label>
+                    <div className="min-h-[2.5rem] flex items-center justify-center">
+                      {selectedData.candidato.reservista ? "Sim" : "Não"}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Histórico */}
+              <div>
+                <h4 className="font-bold text-md mb-3 flex items-center gap-2 justify-center">
+                  <FiList /> Histórico de Alterações
+                </h4>
+                <div className="overflow-y-auto max-h-60 border rounded-lg p-3">
+                  {selectedData.historico.length > 0 ? (
+                    selectedData.historico.map((item) => (
+                      <div key={item.id} className="border-b border-base-300 py-3 last:border-b-0 text-center">
+                        <div className="flex justify-between items-start mb-2">
+                          <strong className="text-sm">
+                            {statusOptions.find(s => s.value === item.status)?.label || item.status}
+                          </strong>
+                          <span className="text-xs text-base-content/60">
+                            {new Date(item.data_evento).toLocaleString('pt-BR')}
+                          </span>
+                        </div>
+                        {item.observacao && (
+                          <p className="text-sm"><strong>Observação:</strong> {item.observacao}</p>
+                        )}
+                        {item.responsavel && (
+                          <p className="text-sm"><strong>Responsável:</strong> {item.responsavel}</p>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-4 text-base-content/60">Nenhum histórico encontrado.</div>
+                  )}
+                </div>
+              </div>
+
+              {/* Ações */}
+              <div className="modal-action justify-center">
+                <button
+                  className="btn btn-sm bg-red-100 text-red-700 border-none hover:bg-red-200"
+                  onClick={() => handleDelete(selectedData.candidato.id)}
+                >
+                  <FiTrash2 size={16} /> Excluir Candidato
+                </button>
+                <button className="btn btn-sm" onClick={() => closeModal('visualizar')}>
+                  Fechar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </dialog>
 
       {/* Modal de Status */}
-      <dialog id="modal_status" className="modal">
+      <dialog className="modal" open={modals.status} onClose={() => closeModal('status')}>
         <div className="modal-box">
-          <h3 className="font-bold text-lg mb-4">Alterar Status</h3>
-          <p className="mb-4">Alterando status para: {selectedCandidate?.nome}</p>
+          <h3 className="font-bold text-lg mb-4 text-center">Alterar Status</h3>
+          <p className="mb-4 text-center">Alterando status para: {selectedData.candidato?.nome}</p>
           
           <div className="form-control w-full mb-4">
-            <label className="label">
-              <span className="label-text">Novo Status</span>
-            </label>
+            <label className="label justify-center"><span className="label-text">Novo Status</span></label>
             <Select
               options={statusOptions}
-              value={statusOptions.find(opt => opt.value === newStatus) || null}
-              onChange={(opt) => setNewStatus(opt.value)}
+              value={statusOptions.find(opt => opt.value === formState.newStatus) || null}
+              onChange={(opt) => setFormState(prev => ({ ...prev, newStatus: opt.value }))}
               placeholder="Selecione o status"
-              getOptionLabel={(opt) => (
-                <span className={`badge badge-${opt.color}`}>{opt.label}</span>
-              )}
-              components={{
-                MenuList: (menuProps) => (
-                  <div style={{ maxHeight: 180, overflowY: "auto" }}>
-                    {menuProps.children}
-                  </div>
-                ),
-              }}
+              styles={customStyles}
             />
           </div>
           
-          {newStatus !== "INTERVIEW_SCHEDULED" && (
+          {formState.newStatus !== "INTERVIEW_SCHEDULED" && (
             <div className="form-control w-full mb-4">
-              <label className="label">
+              <label className="label justify-center">
                 <span className="label-text">Observação</span>
                 <span className="label-text-alt">obrigatória</span>
               </label>
               <textarea 
-                className="textarea textarea-bordered h-24" 
-                placeholder="Digite a observação para a mudança de status"
-                value={observacao}
-                onChange={(e) => setObservacao(e.target.value)}
+                className="textarea textarea-bordered h-24 text-center" 
+                placeholder="Digite a observação"
+                value={formState.observacaoStatus}
+                onChange={(e) => setFormState(prev => ({ ...prev, observacaoStatus: e.target.value }))}
                 required
               />
             </div>
           )}
           
-          <div className="modal-action">
+          <div className="modal-action justify-center">
             <button 
               className="btn btn-primary btn-sm" 
               onClick={handleStatusUpdate}
-              disabled={!newStatus || (newStatus !== "INTERVIEW_SCHEDULED" && !observacao.trim())}
+              disabled={!formState.newStatus || (formState.newStatus !== "INTERVIEW_SCHEDULED" && !formState.observacaoStatus.trim())}
             >
               Confirmar
             </button>
-            <button className="btn btn-sm" onClick={closeStatusModal}>
-              Cancelar
-            </button>
+            <button className="btn btn-sm" onClick={() => closeModal('status')}>Cancelar</button>
           </div>
         </div>
       </dialog>
 
       {/* Modal de Entrevistas */}
-      <dialog id="modal_entrevistas" className="modal">
+      <dialog className="modal" open={modals.entrevistas} onClose={() => closeModal('entrevistas')}>
         <div className="modal-box">
-          <h3 className="font-bold text-lg mb-4">Selecionar Entrevista</h3>
+          <h3 className="font-bold text-lg mb-4 text-center">Selecionar Entrevista</h3>
           
           <div className="overflow-y-auto max-h-96">
-            {entrevistasDisponiveis.length > 0 ? (
-              entrevistasDisponiveis.map((entrevista) => (
-                <div
-                  key={entrevista.id}
-                  className={`p-3 mb-2 border rounded-lg cursor-pointer ${
-                    entrevistaSelecionada?.id === entrevista.id ? 'bg-primary text-primary-content' : 'hover:bg-base-200'
-                  }`}
-                  onClick={() => setEntrevistaSelecionada(entrevista)}
-                >
-                  <div className="font-semibold">
-                    {new Date(entrevista.data_hora).toLocaleDateString('pt-BR')} -{' '}
-                    {new Date(entrevista.data_hora).toLocaleTimeString('pt-BR', { 
-                      hour: '2-digit', 
-                      minute: '2-digit' 
-                    })}
-                  </div>
-                  <div className="text-sm">{entrevista.observacao || 'Sem observação'}</div>
+            {selectedData.entrevistas?.length > 0 ? selectedData.entrevistas.map((entrevista) => (
+              <div
+                key={entrevista.id}
+                className={`p-3 mb-2 border rounded-lg cursor-pointer text-center ${
+                  selectedData.entrevista?.id === entrevista.id ? 'bg-primary text-primary-content' : 'hover:bg-base-200'
+                }`}
+                onClick={() => setSelectedData(prev => ({ ...prev, entrevista }))}
+              >
+                <div className="font-semibold">
+                  {new Date(entrevista.data_hora).toLocaleDateString('pt-BR')} -{' '}
+                  {new Date(entrevista.data_hora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                 </div>
-              ))
-            ) : (
-              <div className="text-center py-4 text-base-content/60">
-                Nenhuma entrevista disponível
+                <div className="text-sm">{entrevista.observacao || 'Sem observação'}</div>
               </div>
-            )}
+            )) : <div className="text-center py-4 text-base-content/60">Nenhuma entrevista disponível</div>}
           </div>
           
-          <div className="modal-action">
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={agendarEntrevista}
-              disabled={!entrevistaSelecionada}
-            >
+          <div className="modal-action justify-center">
+            <button className="btn btn-primary btn-sm" onClick={agendarEntrevista} disabled={!selectedData.entrevista}>
               Confirmar Agendamento
             </button>
-            <button
-              className="btn btn-sm"
-              onClick={() => {
-                setEntrevistasModalOpen(false);
-                document.getElementById("modal_entrevistas").close();
-              }}
-            >
-              Cancelar
-            </button>
+            <button className="btn btn-sm" onClick={() => closeModal('entrevistas')}>Cancelar</button>
           </div>
         </div>
       </dialog>
 
-      {/* Modal de Candidato */}
-      <dialog id="modal_funcionario" className="modal">
-        <form
-          method="dialog"
-          className="modal-box"
-          onSubmit={handleSubmit}
-          autoComplete="off"
-          onKeyDown={e => {
-            if (e.key === "Escape" && !viewId) e.preventDefault();
-          }}
-        >
+      {/* Modal de Editar */}
+      <dialog className="modal" open={modals.editar} onClose={() => closeModal('editar')}>
+        <form className="modal-box" onSubmit={handleSubmit} autoComplete="off">
           <h3 className="font-bold text-lg mb-4 text-center">
-            {viewId
-              ? "Visualizar Candidato"
-              : editId
-              ? "Editar Candidato"
-              : "Novo Candidato"}
+            {formState.editId ? "Editar Candidato" : "Novo Candidato"}
           </h3>
-          <div className="flex flex-col gap-4 items-center p-5 overflow-y-auto max-h-[70vh]">
-            {viewId ? (
-              <>
-                {renderCopyableField({ label: "Nome", value: form.nome, id: "nomeInput" })}
-                {/* Idade */}
-                <div className="w-full">
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                    Idade
-                  </label>
-                  <div className="min-h-[2.5rem] flex items-center">
-                    {calcularIdade(form.dtNascimento)}
-                  </div>
+          
+          <div className="flex flex-col gap-4 p-5 overflow-y-auto max-h-[70vh]">
+            <div className="w-full text-center">
+              <label className="block text-xs text-base-content/70 font-semibold mb-1">Nome</label>
+              {renderInput({
+                placeholder: "Digite o nome...",
+                value: formState.form.nome,
+                onChange: (e) => handleChange("nome", e.target.value),
+                required: true,
+                maxLength: 60
+              })}
+            </div>
+            <div className="w-full text-center">
+              <label className="block text-xs text-base-content/70 font-semibold mb-1">Data de Nascimento</label>
+              {renderInput({
+                type: "text",
+                placeholder: "DD/MM/AAAA",
+                value: formState.form.dtNascimento,
+                onChange: (e) => {
+                  let v = e.target.value.replace(/\D/g, "").slice(0, 8);
+                  if (v.length > 4) v = v.replace(/(\d{2})(\d{2})(\d{1,4})/, "$1/$2/$3");
+                  else if (v.length > 2) v = v.replace(/(\d{2})(\d{1,2})/, "$1/$2");
+                  handleChange("dtNascimento", v);
+                },
+                className: validationErrors.dtNascimento ? "input-error" : ""
+              })}
+              {validationErrors.dtNascimento && (
+                <div className="text-error text-xs mt-1 flex items-center gap-1 justify-center">
+                  <FiAlertCircle size={14} />{validationErrors.dtNascimento}
                 </div>
-                {/* CPF com copiar */}
-                {form.cpf && renderCopyableField({ label: "CPF", value: formatCPF(form.cpf) })}
-                {/* Telefone com copiar */}
-                {renderCopyableField({ label: "Telefone", value: form.telefone1 })}
-                {/* Sexo sem copiar */}
-                <div className="w-full">
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                    Sexo
-                  </label>
-                  <div className="min-h-[2.5rem] flex items-center">
-                    {sexoOptions.find((opt) => opt.value === form.sexo)?.label || ""}
-                  </div>
+              )}
+            </div>
+            <div className="w-full text-center">
+              <label className="block text-xs text-base-content/70 font-semibold mb-1">CPF (Opcional)</label>
+              {renderInput({
+                placeholder: "Digite o CPF...",
+                value: formatCPF(formState.form.cpf),
+                onChange: (e) => handleChange("cpf", e.target.value),
+                maxLength: 14
+              })}
+            </div>
+            <div className="w-full text-center">
+              <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone</label>
+              {renderInput({
+                placeholder: "Digite o telefone com DDD...",
+                value: formState.form.telefone1,
+                onChange: (e) => handleChange("telefone1", e.target.value),
+                required: true,
+                maxLength: 15,
+                className: validationErrors.telefone1 ? "input-error" : ""
+              })}
+              {validationErrors.telefone1 && (
+                <div className="text-error text-xs mt-1 flex items-center gap-1 justify-center">
+                  <FiAlertCircle size={14} />{validationErrors.telefone1}
                 </div>
-                {/* Escolaridade sem copiar */}
-                <div className="w-full">
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                    Escolaridade
-                  </label>
-                  <div className="min-h-[2.5rem] flex items-center">
-                    {escolaridadeOptions.find((opt) => opt.value === form.escolaridade)?.label || ""}
-                  </div>
+              )}
+            </div>
+            <div className="flex items-center flex-col w-full text-center">
+              <label className="block text-xs text-base-content/70 font-semibold mb-1">Sexo</label>
+              {renderSelect({
+                options: sexoOptions,
+                value: sexoOptions.find((opt) => opt.value === formState.form.sexo) || null,
+                onChange: (opt) => handleChange("sexo", opt?.value || ""),
+                placeholder: "Selecione o sexo",
+                required: true,
+              })}
+            </div>
+            {formState.form.sexo === "MASCULINO" && (
+              <div className="w-full text-center">
+                <label className="block text-xs text-base-content/70 font-semibold mb-1">Reservista</label>
+                <div className="flex gap-2 justify-center"> 
+                  <button type="button" className={`btn btn-sm ${formState.form.reservista === true ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => handleChange("reservista", true)}>Sim</button>
+                  <button type="button" className={`btn btn-sm ${formState.form.reservista === false ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => handleChange("reservista", false)}>Não</button>
                 </div>
-                {/* Status sem copiar */}
-                <div className="w-full">
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                    Status
-                  </label>
-                  <div className="min-h-[2.5rem] flex items-center">
-                    {getStatusBadge(form.status)}
-                  </div>
-                </div>
-                {/* Observações */}
-                {form.observacoes && form.observacoes.length > 0 && (
-                  <div className="w-full">
-                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                      Observações
-                    </label>
-                    <div className="border rounded p-3 max-h-40 overflow-y-auto">
-                      {form.observacoes.map((obs, index) => (
-                        <div key={index} className="text-sm mb-2 p-2 bg-base-200 rounded">
-                          {obs}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {form.sexo === "MASCULINO" && (
-                  <div className="w-full">
-                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                      Reservista
-                    </label>
-                    <div className="min-h-[2.5rem] flex items-center">
-                      {form.reservista === true ? "Sim" : form.reservista === false ? "Não" : "Não informado"}
-                    </div>
-                  </div>
-                )}
-                {form.telefone2 &&
-                  renderCopyableField({ label: "Telefone 2", value: form.telefone2 })}
-              </>
-            ) : (
-              <>
-                <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Nome</label>
-                  {renderInput({
-                    id: "nomeInput",
-                    label: undefined,
-                    placeholder: "Digite o nome...",
-                    value: form.nome,
-                    onChange: (e) => handleChange("nome", e.target.value),
-                    required: true,
-                    maxLength: 60,
-                    autoComplete: "nope"
-                  })}
-                </div>
-                <div>
-                <label className="block text-xs text-base-content/70 font-semibold mb-1">Data de Nascimento</label>
-                {renderInput({
-                  label: undefined,
-                  type: "text",
-                  placeholder: "DD/MM/AAAA",
-                  value: form.dtNascimento,
-                  onChange: (e) => {
-                    let v = e.target.value.replace(/\D/g, "").slice(0, 8);
-                    // Formata para DD/MM/AAAA
-                    if (v.length > 4) v = v.replace(/(\d{2})(\d{2})(\d{1,4})/, "$1/$2/$3");
-                    else if (v.length > 2) v = v.replace(/(\d{2})(\d{1,2})/, "$1/$2");
-                    setForm((prev) => ({ ...prev, dtNascimento: v }));
-                    
-                    // Validação em tempo real
-                    if (v.length === 10) {
-                      const validacao = validarIdade(v);
-                      if (!validacao.valida) {
-                        setValidationErrors(prev => ({
-                          ...prev,
-                          dtNascimento: validacao.erro
-                        }));
-                      } else if (validationErrors.dtNascimento) {
-                        setValidationErrors(prev => {
-                          const newErrors = { ...prev };
-                          delete newErrors.dtNascimento;
-                          return newErrors;
-                        });
-                      }
-                    }
-                  },
-                  onBlur: (e) => {
-                    // Validação quando o campo perde o foco
-                    if (form.dtNascimento.length === 10) {
-                      const validacao = validarIdade(form.dtNascimento);
-                      if (!validacao.valida) {
-                        setValidationErrors(prev => ({
-                          ...prev,
-                          dtNascimento: validacao.erro
-                        }));
-                      }
-                    }
-                  },
-                  required: true,
-                  maxLength: 10,
-                  inputMode: "numeric",
-                  autoComplete: "new-password",
-                  className: validationErrors.dtNascimento ? "input-error" : ""
-                })}
-                {validationErrors.dtNascimento && (
-                  <div className="text-error text-xs mt-1 flex items-center gap-1">
-                    <FiAlertCircle size={14} />
-                    {validationErrors.dtNascimento}
-                  </div>
-                )}
+                {validationErrors.reservista && <div className="text-error text-xs mt-1 text-center">{validationErrors.reservista}</div>}
               </div>
-                <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                    CPF (Opcional)
-                  </label>
-                  {renderInput({
-                    id: "cpf",
-                    label: undefined,
-                    placeholder: "Digite o CPF (somente números)...",
-                    value: formatCPF(form.cpf),
-                    onChange: (e) => handleChange("cpf", e.target.value),
-                    required: false,
-                    maxLength: 14,
-                    inputMode: "numeric",
-                    autoComplete: "new-password"
-                  })}
-                </div>
-                <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone</label>
-                  {renderInput({
-                    id: "telefone1",
-                    label: undefined,
-                    placeholder: "Digite o telefone com DDD...",
-                    value: form.telefone1,
-                    onChange: (e) => handleChange("telefone1", e.target.value),
-                    required: true,
-                    maxLength: 15,
-                    inputMode: "tel",
-                    autoComplete: "nope",
-                    className: validationErrors.telefone1 ? "input-error" : ""
-                  })}
-                  {validationErrors.telefone1 && (
-                    <div className="text-error text-xs mt-1 flex items-center gap-1">
-                      <FiAlertCircle size={14} />
-                      {validationErrors.telefone1}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Sexo</label>
-                  {renderSelect({
-                    label: undefined,
-                    options: sexoOptions,
-                    value: sexoOptions.find((opt) => opt.value === form.sexo) || null,
-                    onChange: (opt) => handleChange("sexo", opt?.value || ""),
-                    placeholder: "Selecione o sexo",
-                    required: true,
-                  })}
-                </div>
-                
-                {form.sexo === "MASCULINO" && (
-                  <div className="w-full flex items-center flex-col">
-                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                      Reservista <span className="text-error">*</span>
-                    </label>
-                    <div className="flex gap-2 justify-center"> 
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${form.reservista === true ? 'btn-primary' : 'btn-outline'}`}
-                        onClick={() => handleChange("reservista", true)}
-                      >
-                        Sim
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${form.reservista === false ? 'btn-primary' : 'btn-outline'}`}
-                        onClick={() => handleChange("reservista", false)}
-                      >
-                        Não
-                      </button>
-                    </div>
-                    {validationErrors.reservista && (
-                      <div className="text-error text-xs mt-1 text-center">
-                        {validationErrors.reservista}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Escolaridade</label>
-                  {renderSelect({
-                    label: undefined,
-                    options: escolaridadeOptions,
-                    value:
-                      escolaridadeOptions.find((opt) => opt.value === form.escolaridade) ||
-                      null,
-                    onChange: (opt) => handleChange("escolaridade", opt?.value || ""),
-                    placeholder: "Selecione a escolaridade",
-                    required: true,
-                  })}
-                </div>
-                <div className="w-full flex items-center flex-col">
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Status</label>
-                  <div className="min-h-[2.5rem] flex items-center justify-center">
-                    {getStatusBadge(form.status)}
-                  </div>
-                </div>
-                {(form.status === "INTERVIEW_SCHEDULED" || form.status === "DECLINED" || 
-                  form.status === "DECLASSIFIED_FOREVER" || form.status === "NO_PHONE" || 
-                  form.status === "DOCUMENTATION" || form.status === "HIRED" || 
-                  form.status === "DECLASSIFIED_TEMP" || form.status === "DATABASE") && (
-                  <div className="w-full">
-                    <label className="block text-xs text-base-content/70 font-semibold mb-1">
-                      Observação <span className="text-error">*</span>
-                    </label>
-                    {renderInput({
-                      label: undefined,
-                      placeholder: "Digite uma observação...",
-                      value: form.observacao,
-                      onChange: (e) => handleChange("observacao", e.target.value),
-                      required: true,
-                      maxLength: 500,
-                      autoComplete: "nope"
-                    })}
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Telefone 2 (Opcional)</label>
-                  {renderInput({
-                    label: undefined,
-                    placeholder: "Digite outro telefone (opcional)...",
-                    value: form.telefone2,
-                    onChange: (e) => handleChange("telefone2", e.target.value),
-                    required: false,
-                    maxLength: 15,
-                    inputMode: "tel",
-                    autoComplete: "nope"
-                  })}
-                </div>
-              </>
             )}
+            <div className="flex items-center flex-col w-full text-center">
+              <label className="block text-xs text-base-content/70 font-semibold mb-1">Escolaridade</label>
+              {renderSelect({
+                options: escolaridadeOptions,
+                value: escolaridadeOptions.find((opt) => opt.value === formState.form.escolaridade) || null,
+                onChange: (opt) => handleChange("escolaridade", opt?.value || ""),
+                placeholder: "Selecione a escolaridade",
+                required: true,
+              })}
+            </div>
+            <div className="flex items-center flex-col w-full text-center">
+              <label className="block text-xs text-base-content/70 font-semibold mb-1">Status</label>
+              {renderSelect({
+                options: statusOptions,
+                value: statusOptions.find((opt) => opt.value === formState.form.status) || null,
+                onChange: (opt) => handleChange("status", opt?.value || ""),
+                placeholder: "Selecione o status",
+                required: true,
+              })}
+            </div>
           </div>
-          <div className="modal-action">
-            {!viewId && (
-              <button type="submit" className="btn btn-primary btn-sm">
-                Salvar
-              </button>
-            )}
-            {viewId && (
-              <button
-                type="button"
-                className="btn btn-sm bg-red-100 text-red-700 border-none hover:bg-red-200"
-                onClick={() => handleDelete(form.id)}
-                tabIndex={0}
-                title="Excluir"
-              >
-                <FiTrash2 size={16} />
-              </button>
-            )}
-            <button type="button" className="btn btn-sm" onClick={closeModal}>
-              {viewId ? "Fechar" : "Cancelar"}
+          
+          <div className="modal-action flex-wrap gap-2 justify-center">
+            <button type="submit" className="btn btn-primary btn-sm">Salvar</button>
+            <button
+              type="button"
+              className="btn btn-sm btn-success"
+              onClick={openStatusModal}
+            >
+              <FiCalendar size={16} /> Alterar Status
             </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-info"
+              onClick={abrirModalEntrevistas}
+            >
+              <FiCalendar size={16} /> Agendar Entrevista
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm bg-red-100 text-red-700 border-none hover:bg-red-200"
+              onClick={() => handleDelete(formState.editId)}
+            >
+              <FiTrash2 size={16} /> Excluir
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => closeModal('editar')}>Cancelar</button>
           </div>
         </form>
       </dialog>
@@ -1184,13 +817,9 @@ export default function Candidatos() {
           </div>
         )}
         
-        {loading ? (
-          <div className="text-base-content/60">Carregando...</div>
-        ) : !Array.isArray(funcionarios) ? (
-          <div className="text-base-content/60">Erro: Dados inválidos recebidos da API</div>
-        ) : funcionarios.length === 0 ? (
-          <div className="text-base-content/60">Nenhum candidato cadastrado.</div>
-        ) : (
+        {loading ? <div className="text-base-content/60">Carregando...</div> : 
+         !Array.isArray(candidatos) ? <div className="text-base-content/60">Erro: Dados inválidos</div> :
+         candidatos.length === 0 ? <div className="text-base-content/60">Nenhum candidato cadastrado.</div> : (
           <div className="bg-base-100 rounded-lg shadow">
             <Tabela
               data={tableData}
@@ -1199,18 +828,13 @@ export default function Candidatos() {
               enableFilters={true}
               enablePagination={true}
               enableSorting={true}
-              enableColumnFilters={false}
               enableGlobalFilter={true}
-              showColumnFilters={false}
-              showToolbar={true}
-              initialState={{
-                density: 'compact'
-              }}
               manualPagination={true}
               pagination={pagination}
-              onPaginationChange={handlePaginationChange}
-              pageCount={pageCount}
-              rowCount={totalCount}
+              onPaginationChange={setPagination}
+              pageCount={pageData.pageCount}
+              rowCount={pageData.totalCount}
+              initialState={{ density: 'compact' }}
             />
           </div>
         )}
