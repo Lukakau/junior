@@ -1,6 +1,6 @@
 # 🧩 Bem vindo ao Junior.
 
-Este projeto é uma aplicação voltada para atender as demandas internas da empresa, facilitando o cadastro de funcionários na plataforma "S"ênior".
+Este projeto é uma aplicação voltada para atender as demandas internas da empresa, facilitando o cadastro e gerenciamento de contato com funcionários".
 
 ---
 
