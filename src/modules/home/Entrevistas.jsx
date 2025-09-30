@@ -4,13 +4,9 @@ import {
   FiEdit,
   FiEye,
   FiTrash2,
-  FiUser,
   FiCalendar,
-  FiClock,
-  FiX,
   FiSearch,
 } from "react-icons/fi";
-import Select from "@/components/Select";
 import Input from "@/components/Input";
 
 const API_BASE_URL = "http://172.32.1.74:3000";
@@ -30,14 +26,12 @@ const validarHora = (hora) => /^([0-1][0-9]|2[0-3]):([0-5][0-9])$/.test(hora);
 
 export default function Entrevistas() {
   const [entrevistas, setEntrevistas] = useState([]);
-  const [candidatos, setCandidatos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalState, setModalState] = useState({ type: null, id: null });
   const [candidatosModals, setCandidatosModals] = useState({ selecao: false, visualizacao: null });
   const [candidatosSelecionados, setCandidatosSelecionados] = useState([]);
   const [pesquisaCandidato, setPesquisaCandidato] = useState("");
-  const [candidatosSelecionadosModal, setCandidatosSelecionadosModal] = useState([]);
   const [validationErrors, setValidationErrors] = useState({});
   const [form, setForm] = useState({ data: "", hora: "", observacao: "" });
 
@@ -95,15 +89,6 @@ export default function Entrevistas() {
   }, []);
 
   useEffect(() => { fetchEntrevistas(); fetchCandidatos(); }, [fetchEntrevistas, fetchCandidatos]);
-
-  const filtrarCandidatos = useCallback(() => {
-    if (!pesquisaCandidato) return candidatos;
-    const termo = pesquisaCandidato.toLowerCase();
-    return candidatos.filter(c => 
-      c.nome.toLowerCase().includes(termo) || 
-      (c.cpf && c.cpf.toLowerCase().includes(termo))
-    );
-  }, [candidatos, pesquisaCandidato]);
 
   const carregarEntrevista = useCallback(async (entrevista) => {
     let candidatosDaEntrevista = [];
@@ -325,36 +310,6 @@ export default function Entrevistas() {
                     rows={3}
                   />
                 </div>
-                <div>
-                  <label className="block text-xs text-base-content/70 font-semibold mb-1">Candidatos</label>
-                  <div className="border rounded-lg p-3 mt-1">
-                    {candidatosSelecionados.length > 0 ? (
-                      <table className="table table-zebra table-sm">
-                        <thead><tr><th>Nome</th><th className="w-20">Ações</th></tr></thead>
-                        <tbody>
-                          {candidatosSelecionados.map(candidato => (
-                            <tr key={candidato.id}>
-                              <td>{candidato.nome}</td>
-                              <td>
-                                <div className="flex gap-1">
-                                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => setCandidatosModals({ ...candidatosModals, visualizacao: candidato })}>
-                                    <FiEye />
-                                  </button>
-                                  <button type="button" className="btn btn-ghost btn-xs text-error" onClick={() => setCandidatosSelecionados(candidatosSelecionados.filter(c => c.id !== candidato.id))}>
-                                    <FiX />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    ) : <div className="text-base-content/60 text-center py-4">Nenhum candidato adicionado</div>}
-                    <button type="button" className="btn btn-sm btn-outline mt-3" onClick={() => setCandidatosModals({ ...candidatosModals, selecao: true })}>
-                      <FiPlus /> Adicionar Candidato
-                    </button>
-                  </div>
-                </div>
               </>
             )}
           </div>
@@ -386,51 +341,6 @@ export default function Entrevistas() {
               value={pesquisaCandidato}
               onChange={(e) => setPesquisaCandidato(e.target.value)}
             />
-          </div>
-          
-          <div className="overflow-x-auto max-h-96">
-            <table className="table table-zebra table-sm">
-              <thead><tr><th></th><th>Nome</th><th>CPF</th></tr></thead>
-              <tbody>
-                {filtrarCandidatos().length > 0 ? filtrarCandidatos().map(candidato => (
-                  <tr key={candidato.id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        className="checkbox"
-                        checked={candidatosSelecionadosModal.some(c => c.id === candidato.id)}
-                        onChange={() => setCandidatosSelecionadosModal(prev => 
-                          prev.some(c => c.id === candidato.id) 
-                            ? prev.filter(c => c.id !== candidato.id)
-                            : [...prev, candidato]
-                        )}
-                      />
-                    </td>
-                    <td>{candidato.nome}</td>
-                    <td>{candidato.cpf ? formatCPF(candidato.cpf) : 'N/A'}</td>
-                  </tr>
-                )) : (
-                  <tr><td colSpan={3} className="text-center py-4 text-base-content/60">Nenhum candidato encontrado</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          
-          <div className="modal-action">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setCandidatosSelecionados(prev => [...prev, ...candidatosSelecionadosModal.filter(c => !prev.some(p => p.id === c.id))]);
-                setCandidatosModals({ ...candidatosModals, selecao: false });
-              }}
-              disabled={candidatosSelecionadosModal.length === 0}
-            >
-              Adicionar Selecionados ({candidatosSelecionadosModal.length})
-            </button>
-            <button type="button" className="btn" onClick={() => setCandidatosModals({ ...candidatosModals, selecao: false })}>
-              Fechar
-            </button>
           </div>
         </div>
       </dialog>
@@ -493,7 +403,6 @@ export default function Entrevistas() {
                       <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                         <button className="btn btn-ghost btn-xs" onClick={() => openModal(entrevista)}><FiEdit /></button>
                         <button className="btn btn-ghost btn-xs" onClick={() => openViewModal(entrevista)}><FiEye /></button>
-                        <button className="btn btn-xs bg-red-100 text-red-700 border-none hover:bg-red-200" onClick={() => handleDelete(entrevista.id)}><FiTrash2 /></button>
                       </div>
                     </td>
                   </tr>
